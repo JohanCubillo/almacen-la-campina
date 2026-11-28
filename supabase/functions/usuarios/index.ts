@@ -15,12 +15,12 @@
 //  Se sube una sola vez: Supabase → Edge Functions → Deploy a new function →
 //  Via Editor → nombre "usuarios" → pegar este archivo → Deploy.
 //  No necesita secretos: Supabase ya le da SUPABASE_URL y las llaves.
-//  (opcional) PANEL_ORIGENES = https://johancubillo.github.io  (igual que "facturar")
+//  (opcional) PANEL_ORIGENES = las mismas direcciones que "facturar"
 // =====================================================================
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const DOMINIO = Deno.env.get("DOMINIO_PERSONAL") || "usuarios.lacampina.local";
-const ORIGENES = (Deno.env.get("PANEL_ORIGENES") || "https://johancubillo.github.io").split(",").map((s) => s.trim());
+const ORIGENES = (Deno.env.get("PANEL_ORIGENES") || "https://johancubillo.github.io,https://xn--lacampiacr-z9a.com,https://www.xn--lacampiacr-z9a.com").split(",").map((s) => s.trim());
 const URL_SB = Deno.env.get("SUPABASE_URL")!;
 const LLAVE_PUBLICA = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE_PUBLISHABLE_KEY")!;
 const LLAVE_SERVICIO = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || Deno.env.get("SUPABASE_SECRET_KEY")!;

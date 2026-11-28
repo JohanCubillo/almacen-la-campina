@@ -9,6 +9,8 @@ const fs = require("fs");
 
 const PANEL = process.env.LA_CAMPINA_URL || "https://johancubillo.github.io/almacen-la-campina/admin.html";
 const BASE = new URL(".", PANEL).href;               // https://johancubillo.github.io/almacen-la-campina/
+// con el dominio propio, GitHub manda la dirección de arriba a lacampiñacr.com: las dos son del panel
+const BASES = [BASE, "https://xn--lacampiacr-z9a.com/", "https://www.xn--lacampiacr-z9a.com/"];
 const ORIGEN = new URL(PANEL).origin;
 
 // ---------- configuración de esta compu (impresora) ----------
@@ -21,7 +23,7 @@ function guardarConf() {
   try { fs.writeFileSync(RUTA_CONF(), JSON.stringify(conf, null, 2)); } catch { /* sin permiso de escribir */ }
 }
 
-const esDelPanel = (url) => { try { return String(url).startsWith(BASE); } catch { return false; } };
+const esDelPanel = (url) => { try { return BASES.some((b) => String(url).startsWith(b)); } catch { return false; } };
 const esLocal = (url) => String(url).startsWith("file://");
 
 let ventana = null;

@@ -21,7 +21,7 @@
 //
 //  Secretos (Supabase → Edge Functions → Secrets), nunca en el código ni en la base:
 //   HACIENDA_USUARIO, HACIENDA_CLAVE, HACIENDA_P12_BASE64, HACIENDA_PIN
-//   (opcional) PANEL_ORIGENES = https://johancubillo.github.io
+//   (opcional) PANEL_ORIGENES = https://johancubillo.github.io,https://xn--lacampiacr-z9a.com (separadas por coma)
 //   (correos) RESEND_API_KEY, CORREO_REMITENTE y opcionales: ver correo.ts
 // =====================================================================
 import { createClient } from "@supabase/supabase-js";
@@ -31,7 +31,7 @@ import {
 } from "./comprobante.ts";
 import { enviarCorreo, estadoCorreos, pendientesCorreo, correoConfigurado } from "./correo.ts";
 
-const ORIGENES = (Deno.env.get("PANEL_ORIGENES") || "https://johancubillo.github.io").split(",").map((s) => s.trim());
+const ORIGENES = (Deno.env.get("PANEL_ORIGENES") || "https://johancubillo.github.io,https://xn--lacampiacr-z9a.com,https://www.xn--lacampiacr-z9a.com").split(",").map((s) => s.trim());
 const URL_SB = Deno.env.get("SUPABASE_URL")!;
 const LLAVE_PUBLICA = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE_PUBLISHABLE_KEY")!;
 const LLAVE_SERVICIO = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || Deno.env.get("SUPABASE_SECRET_KEY")!;
