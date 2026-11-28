@@ -7,7 +7,7 @@
  * - NUNCA guarda datos de la base ni de la sesión (/rest, /auth, /rpc):
  *   esos los guarda la propia página solo en el aparato del dueño.
  */
-const VERSION = "lc-v31-1";
+const VERSION = "lc-v31-2";
 const CASA = "casa-" + VERSION;
 const FOTOS = "fotos-v1";
 const MAX_FOTOS = 200;
@@ -59,8 +59,8 @@ self.addEventListener("fetch", (e) => {
 
   if (esFoto(url)) { e.respondWith(foto(req)); return; }
   if (url.origin !== self.location.origin) return;        // la base de datos nunca pasa por aquí
-  if (req.mode === "navigate") { e.respondWith(pagina(req)); return; }
-  e.respondWith(estable(url) ? copiaPrimero(req, e) : redPrimero(req));
+  if (req.mode === "navigate") { e.respondWith(pagina(req, e)); return; }
+  e.respondWith(estable(url) ? copiaPrimero(req, e) : redPrimero(req, e));
 });
 
 async function guardar(req, res) {
@@ -78,9 +78,17 @@ function conTiempo(p, ms) {
 // con internet siempre se pregunta al servidor si hay versión nueva (sin usar la copia vieja del navegador)
 const fresco = (req) => fetch(req, { cache: "no-cache" });
 
-async function pagina(req) {
+// lo que llega de internet se guarda SIEMPRE, aunque llegue tarde: si el internet está lento
+// esta vez se usa la copia, pero la próxima vez ya está la versión nueva
+function bajar(req, e) {
+  const p = fresco(req).then((res) => guardar(req, res));
+  e.waitUntil(p.catch(() => null));
+  return p;
+}
+
+async function pagina(req, e) {
   try {
-    return await guardar(req, await conTiempo(fresco(req), ESPERA_RED_MS));
+    return await conTiempo(bajar(req, e), ESPERA_RED_MS);
   } catch {
     const c = await caches.open(CASA);
     return (await c.match(req, { ignoreSearch: true }))
@@ -90,9 +98,9 @@ async function pagina(req) {
   }
 }
 
-async function redPrimero(req) {
+async function redPrimero(req, e) {
   try {
-    return await guardar(req, await conTiempo(fresco(req), ESPERA_RED_MS));
+    return await conTiempo(bajar(req, e), ESPERA_RED_MS);
   } catch {
     const r = await caches.match(req, { ignoreSearch: true });
     return r || new Response("", { status: 504 });
