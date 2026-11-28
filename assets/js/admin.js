@@ -4260,7 +4260,9 @@
       let r = await llamarFE({ accion: "correos_estado" });
       // lo que quedó sin mandar se reintenta solo (si está trabado por el límite, a lo sumo una vez por hora)
       const trabadoHace = r.desde ? Date.now() - new Date(r.desde).getTime() : Infinity;
-      if (r.configurado && r.pendientes > 0 && (!r.bloqueado || trabadoHace > 60 * 60e3)) r = await llamarFE({ accion: "correos_reintentar" });
+      // si lo que trababa era la llave o el dominio (algo que se arregla en la configuración), se prueba de una vez
+      const deConfig = r.bloqueado === "llave" || r.bloqueado === "dominio";
+      if (r.configurado && r.pendientes > 0 && (!r.bloqueado || deConfig || trabadoHace > 60 * 60e3)) r = await llamarFE({ accion: "correos_reintentar" });
       pintarBandaCorreo(r);
     } catch { /* sin función nueva o sin internet: no se avisa nada */ }
     finally { revisandoCorreos = false; }
