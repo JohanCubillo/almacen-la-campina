@@ -731,6 +731,7 @@ html.panel-cargando .pestanas, html.panel-cargando [role=tabpanel] { visibility:
 .espera__ficha:hover { border-color: var(--negro); }
 @media (max-width: 600px) { .venta__head { grid-template-columns: minmax(0, 1fr) auto auto; } }
 .sin-v24 .v24 { display: none !important; }
+.sin-v31 .v31 { display: none !important; }
 .sin-v25 .v25 { display: none !important; }
 .fec-grupo { border: 0; padding: 0; margin: 0; display: grid; gap: .6rem; } .fec-grupo legend { font-weight: 600; margin-bottom: .3rem; } #fecItems input { width: 7rem; text-align: right; } #fecItems select { width: auto; }
 
@@ -767,3 +768,34 @@ html.panel-cargando .pestanas, html.panel-cargando [role=tabpanel] { visibility:
 /* v29: aviso de correos de facturas */
 #bandaCorreo { position: static; text-align: center; }
 .banda-red[data-tipo="aviso"] { background: var(--cinta); color: var(--negro); }
+
+/* ---------- v31: proformas ---------- */
+.venta--proforma #boxCondicion, .venta--proforma #boxExo, .venta--proforma #boxCompCliente, .venta--proforma #boxDevoluciones,
+.venta--proforma #boxPagosVenta, .venta--proforma #boxPago, .venta--proforma #boxCobraAdmin, .venta--proforma .venta__guardar,
+.venta--proforma #boxFactura, .venta--proforma #boxFE, .venta--proforma #btnEspera, .venta--proforma .imprimir,
+.venta--proforma #ventaEntrega { display: none !important; }
+.pf-box { margin-top: .75rem; background: var(--fondo-2); border: 0; border-left: 4px solid var(--cinta); display: grid; gap: .6rem; }
+.pf-box__campos { display: grid; grid-template-columns: minmax(0, .6fr) minmax(0, 1.4fr) minmax(0, 1fr); gap: .6rem; }
+.pf-box__campos label { display: grid; gap: .2rem; font-size: .9rem; font-weight: 600; }
+.pf-dias { display: flex; align-items: center; gap: .4rem; font-weight: 500; }
+.pf-dias input { width: 5rem; }
+.pf-box__acc { display: flex; flex-wrap: wrap; gap: .5rem; }
+.pf-box .ayuda, .pf-box .msg { margin: 0; }
+.papel-pf { display: flex; align-items: center; gap: .35rem; font-size: .9rem; font-weight: 600; }
+#tProf .segmentos { margin-bottom: .5rem; }
+@media (max-width: 640px) { .pf-box__campos { grid-template-columns: 1fr; } }
+
+/* ---------- v31: ganancia ---------- */
+.venta__ganancia { margin: .35rem 0 0; font-size: .92rem; color: var(--gris); text-align: right; }
+.venta__ganancia b { color: var(--texto); font-variant-numeric: tabular-nums; }
+.venta__ganancia--mal b { color: var(--peligro); }
+.ganancia { margin-top: 1rem; display: grid; gap: .6rem; }
+.ganancia > * { margin: 0; }
+.ganancia__cab { display: flex; justify-content: space-between; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.ganancia__cab .subt { margin: 0; }
+.ganancia__barra { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.ganancia__barra input[type=search] { flex: 1 1 12rem; min-width: 10rem; }
+.aviso-gan { padding: .6em .8em; border-radius: 12px; background: #FFF8E1; border-left: 4px solid var(--cinta); line-height: 1.45; }
+.gan-tabla td small { color: var(--gris); }
+.gan-sin { color: var(--gris); font-style: italic; }
+.gan-parcial { display: inline-block; margin-left: .25rem; font-size: .72rem; padding: 0 .35em; border-radius: 6px; background: var(--fondo-2); }
