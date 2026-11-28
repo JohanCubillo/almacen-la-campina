@@ -36,6 +36,7 @@ En línea: https://johancubillo.github.io/almacen-la-campina/
 18e. **SQL Editor → New query** → pegar `supabase/v28_margen_precios.sql` → **Run** (después de v27). **Descuento máximo en la venta** y el lápiz ✎ para cambiar precios (ver *Precios en la venta*). Si algún día vuelve a correr v17 o v24, corra otra vez v28 al final.
 18f. *(Cuando tenga dominio propio)* **SQL Editor → New query** → pegar `supabase/v29_correos.sql` → **Run**, y seguir **CORREO.md**: las facturas le llegan al cliente por correo (PDF + XML) y el panel avisa si se llega al límite de correos del mes.
 18g. **SQL Editor → New query** → pegar `supabase/v30_respaldo_nube.sql` → **Run**, y seguir **RESPALDO.md**: respaldo automático de la base de datos en Google Drive cada noche (el panel avisa si falla).
+18h. **SQL Editor → New query** → pegar `supabase/v31_proformas_ganancia.sql` → **Run** (después de v28). **Proformas**, el costo en cada venta y **Reportes → Ganancia** (ver *Proformas* y *Ganancia*). Si algún día vuelve a correr v17, v24 o v28, corra otra vez v31 al final.
 19. *(Cuando se vaya a facturar desde el panel)* **SQL Editor → New query** → pegar `supabase/v10_facturacion.sql` → **Run**, y seguir **FACTURACION.md** (función `facturar` y secretos de Hacienda).
 20. **Authentication → Users → Add user** (correo + contraseña de 12+ caracteres, *Auto Confirm*).
 21. Registrar al administrador (el dueño):
@@ -119,6 +120,23 @@ Para que la caja (por ejemplo Tomás) arme las ventas y solo el administrador (p
 - Quien tiene permiso de **Cambiar precios** baja hasta ese porcentaje; más abajo, la base de datos no lo deja. Quien no tiene ese permiso no ve el lápiz (como antes, no baja precios). El **administrador** puede bajar más, pero el panel le pregunta *"¿Seguro que es ese precio?"*. También pregunta si el precio nuevo es más del doble del normal.
 - En la misma ventanita: **Cambiar también el precio del producto** lo cambia en el catálogo y en la tienda (queda en *Movimientos* de precios).
 - Renglones libres y productos "a consultar" (sin precio) se escriben directo, como siempre.
+
+## Proformas (v31)
+
+- **Ventas → Proformas → Nueva proforma**, o en una venta nueva **Guardar como proforma**. Se arma igual que una venta (mismo buscador, mismo lápiz ✎ y mismos límites de precio), pero **no rebaja inventario ni cobra**, y se puede cotizar aunque no haya existencia.
+- Abajo se escoge cuántos días vale (8 si no se cambia), y opcionalmente el correo y la cédula del cliente. **Guardar proforma** le da un número (PF-00012).
+- **Imprimir** sale en el papel escogido arriba en *Proformas* (Carta si no se cambia). Para mandarla en PDF: en la ventana de imprimir, escoger *Guardar como PDF*. **Enviar por WhatsApp** manda el detalle al teléfono del cliente (sin teléfono, WhatsApp pregunta a quién).
+- Si el cliente acepta: **Pasar a venta**. Si ya venció, pregunta si se cobra con los precios de hoy. Al guardar o cobrar esa venta, la proforma queda como *Pasada a venta* y unida a la venta. (Si se cae el internet en ese momento, la venta queda en la compu y la proforma sigue abierta: se puede anular a mano.)
+- **Copiar** hace una proforma nueva igual con los precios de hoy. **Anular** la saca de la lista (se puede volver a abrir).
+
+## Ganancia (v31)
+
+- El **costo** de un producto es lo que le cuesta a usted cada unidad, **con IVA**. Se pone solo con cada **Entrada de mercadería** (a mano o desde el XML del proveedor), en el producto (campo *Costo*), o de un solo golpe con **Productos → Importar de Excel** con una columna **Costo** (el *Descargar en Excel* ya la trae; celda vacía = no se cambia).
+- Cada renglón de venta guarda el costo que tenía el producto ese día; si después cambia el costo, las ventas viejas no cambian.
+- **Reportes → Ganancia**: lo vendido menos el costo, **sin IVA**, sin ventas anuladas y restando lo devuelto. Por producto, por categoría y por venta; se puede ordenar por *Menor margen* (los que se venden con pérdida salen en rojo) o ver los *Sin costo*. **Descargar en Excel** baja las tres listas. Las ventas de antes de tener costo se calculan con el costo de hoy (lo avisa).
+- Solo cuenta lo que tiene costo: arriba dice qué porcentaje de lo vendido lo tiene.
+- En la venta, quien tiene permiso de **Reportes** puede tocar **Ver ganancia** debajo del total (queda escondido para que no lo vea el cliente).
+- Al bajar un precio con el lápiz ✎, nadie (salvo el administrador, que confirma) lo deja **por debajo del costo**. A su precio normal siempre se puede vender, aunque el costo esté más alto: si pasa, revise el precio.
 
 ## Programa de escritorio (.exe para Windows)
 

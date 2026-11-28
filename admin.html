@@ -114,6 +114,7 @@
     <nav class="pestanas" role="tablist" aria-label="Secciones del panel" aria-orientation="vertical">
       <span class="pestanas__grupo" role="presentation">Ventas</span>
       <button role="tab" class="pestana" aria-selected="true" aria-controls="tVen" id="tabVen">Pedidos y ventas <span class="badge" id="badgeVen" hidden></span></button>
+      <button role="tab" class="pestana" aria-selected="false" aria-controls="tProf" id="tabProf" hidden>Proformas</button>
       <button role="tab" class="pestana" aria-selected="false" aria-controls="tCaja" id="tabCaja">Caja <span class="badge badge--amarillo" id="badgeCaja" hidden></span></button>
       <button role="tab" class="pestana" aria-selected="false" aria-controls="tCred" id="tabCred" hidden>Crédito <span class="badge badge--amarillo" id="badgeCred" hidden></span></button>
       <button role="tab" class="pestana" aria-selected="false" aria-controls="tComp" id="tabComp" hidden>Comprobantes</button>
@@ -294,6 +295,30 @@
       </section>
 
       <!-- REPORTES -->
+      <!-- PROFORMAS -->
+      <section id="tProf" role="tabpanel" aria-labelledby="tabProf" hidden>
+        <div class="barra-herr">
+          <h2>Proformas</h2>
+          <div class="barra-herr__der">
+            <input id="pfBuscar" type="search" placeholder="Cliente o número…" maxlength="60" aria-label="Buscar proforma" />
+            <label class="papel-pf">Papel
+              <select id="papelPf">
+                <option value="carta">Carta</option>
+                <option value="80">80 mm</option>
+                <option value="58">58 mm</option>
+              </select></label>
+            <button type="button" class="btn btn--negro btn--sm" id="btnNuevaProforma">Nueva proforma</button>
+          </div>
+        </div>
+        <div class="segmentos segmentos--sm" role="radiogroup" aria-label="Ver" id="pfVista">
+          <button type="button" role="radio" aria-checked="true" data-pv="abierta">Abiertas</button>
+          <button type="button" role="radio" aria-checked="false" data-pv="convertida">Pasadas a venta</button>
+          <button type="button" role="radio" aria-checked="false" data-pv="anulada">Anuladas</button>
+        </div>
+        <p class="ayuda">Una proforma es una cotización: no rebaja inventario ni cobra. Se imprime (o se guarda en PDF desde la ventana de imprimir) o se manda por WhatsApp. Si el cliente acepta, toque <b>Pasar a venta</b>.</p>
+        <ul id="listaProformas" class="filas"></ul>
+      </section>
+
       <section id="tRep" role="tabpanel" aria-labelledby="tabRep" hidden>
         <div class="barra-herr">
           <h2>Reportes</h2>
@@ -340,6 +365,31 @@
             <div id="repMetodos"></div>
           </section>
         </div>
+        <section class="tarjeta ganancia" id="boxGanancia" aria-labelledby="titGanancia" hidden>
+          <div class="ganancia__cab">
+            <h3 class="subt" id="titGanancia">Ganancia</h3>
+            <button type="button" class="btn btn--linea btn--sm" id="btnGananciaXlsx">Descargar en Excel</button>
+          </div>
+          <p class="ayuda">Lo vendido menos lo que costó, <b>sin IVA</b> (el IVA es de Hacienda). Sin ventas anuladas ni lo devuelto. Solo cuenta lo que tiene costo: el costo se pone en la entrada de mercadería, en el producto o con Productos → Importar de Excel (columna «Costo», con IVA).</p>
+          <dl class="cifras" id="ganCifras"></dl>
+          <p class="aviso-gan" id="ganAviso" hidden></p>
+          <div class="ganancia__barra">
+            <div class="segmentos segmentos--sm" role="radiogroup" aria-label="Ver ganancia" id="ganVista">
+              <button type="button" role="radio" aria-checked="true" data-gv="productos">Por producto</button>
+              <button type="button" role="radio" aria-checked="false" data-gv="categorias">Por categoría</button>
+              <button type="button" role="radio" aria-checked="false" data-gv="ventas">Por venta</button>
+            </div>
+            <select id="ganOrden" aria-label="Ordenar">
+              <option value="ganancia">Más ganancia</option>
+              <option value="margen_bajo">Menor margen</option>
+              <option value="venta">Más vendido</option>
+              <option value="sin_costo">Sin costo</option>
+            </select>
+            <input id="ganBuscar" type="search" placeholder="Buscar…" maxlength="60" aria-label="Buscar en la ganancia" />
+          </div>
+          <div class="items-wrap"><table class="items gan-tabla" id="ganTabla"></table></div>
+          <p class="ayuda" id="ganPie"></p>
+        </section>
         <div class="tip" id="tipGraf" role="status" hidden></div>
       </section>
 
@@ -702,6 +752,7 @@
         <label>Se vende por<input name="unidad" maxlength="30" placeholder="saco, unidad, metro…" /></label>
       </div>
       <label class="v24">Precio 2 en colones (mayoreo, opcional)<input name="precio2" type="number" min="1" step="0.01" placeholder="Para clientes con precio 2" /></label>
+      <label class="v31" id="prodCostoLbl">Costo por unidad, con IVA (opcional)<input name="costo" type="number" min="0" step="0.01" placeholder="Lo que le cuesta a usted" /></label>
       <label>Categoría<select name="categoria_id"></select></label>
       <label class="v10">IVA del producto
         <select name="iva_codigo">
@@ -892,7 +943,7 @@
           <tfoot><tr><td colspan="2"><b>Total</b></td><td class="num" id="entCant"></td><td class="num" id="entTotal"></td><td colspan="2"></td></tr></tfoot>
         </table>
       </div>
-      <p class="ayuda">El costo y el precio de venta son opcionales. Si pone un precio de venta, el producto queda con ese precio (y se anota en Movimientos de precios).</p>
+      <p class="ayuda">El costo (lo que le cuesta cada unidad, <b>con IVA</b>) y el precio de venta son opcionales. Con el costo se calcula la ganancia. Si pone un precio de venta, el producto queda con ese precio (y se anota en Movimientos de precios).</p>
       <label>Nota<input name="nota" maxlength="300" placeholder="Opcional" /></label>
       <p class="msg" id="entMsg" role="status"></p>
       <div class="dlg__btns">
@@ -1281,6 +1332,7 @@
           <tfoot><tr><th colspan="3">Total</th><td class="num" id="ventaTotal"></td><td></td></tr></tfoot>
         </table>
       </div>
+      <p class="venta__ganancia" id="ventaGanancia" hidden></p>
       <div class="items-acc" id="itemsAcc">
         <div class="buscar-item">
           <label class="sr" for="agregarItemQ">Agregar del catálogo</label>
@@ -1357,7 +1409,25 @@
         <p id="cobraAdminTxt"></p>
       </section>
 
+      <section class="tarjeta pf-box" id="boxProforma" hidden>
+        <h3 class="cobro__tit">Proforma</h3>
+        <div class="pf-box__campos">
+          <label>Vale por<span class="pf-dias"><input id="pfValidez" type="number" min="1" max="90" step="1" value="8" inputmode="numeric" /> días</span></label>
+          <label>Correo del cliente<input id="pfCorreo" type="email" maxlength="120" autocomplete="off" placeholder="Opcional" /></label>
+          <label>Cédula<input id="pfCedula" maxlength="20" autocomplete="off" placeholder="Opcional" /></label>
+        </div>
+        <p class="ayuda" id="pfInfo">No rebaja inventario ni cobra. Los precios respetan los mismos límites que una venta.</p>
+        <p class="msg msg--error" id="pfMsg" role="alert"></p>
+        <div class="pf-box__acc">
+          <button type="button" class="btn btn--negro" id="btnGuardarPf">Guardar proforma</button>
+          <button type="button" class="btn btn--linea" id="btnImprimirPf">Imprimir</button>
+          <button type="button" class="btn btn--wa" id="btnWaPf">Enviar por WhatsApp</button>
+          <button type="button" class="btn btn--linea" id="btnPfAVenta">Pasar a venta</button>
+        </div>
+      </section>
+
       <div class="venta__guardar">
+        <button type="button" class="btn btn--linea" id="btnComoProforma" hidden title="Guarda esto como cotización, sin rebajar inventario ni cobrar">Guardar como proforma</button>
         <button type="button" class="btn btn--linea" id="btnGuardarVenta">Guardar para después</button>
         <button type="button" class="btn btn--linea" id="btnAbonar" hidden>Recibir un abono</button>
         <button type="button" class="btn btn--wa" id="btnCobrarWa">Enviar cobro por WhatsApp</button>
