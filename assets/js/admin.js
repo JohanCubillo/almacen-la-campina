@@ -117,9 +117,10 @@
   let V27 = false;         // interruptor "Solo el administrador cobra" (v27_cobra_admin.sql)
   let COBRO_ADMIN = false; // el interruptor está encendido
   let V28 = false;         // descuento máximo en la venta (v28_margen_precios.sql)
-  let DESC_MAX = 15;
-  let V29 = false;
-  let V30 = false;         // respaldo automático en Google Drive (v30_respaldo_nube.sql)         // facturas por correo al cliente (v29_correos.sql)       // % que se puede bajar un precio en la venta (con permiso de precios)
+  let DESC_MAX = 15;       // % que se puede bajar un precio en la venta (con permiso de precios)
+  let V29 = false;         // facturas por correo al cliente (v29_correos.sql)
+  let V30 = false;         // respaldo automático en Google Drive (v30_respaldo_nube.sql)
+  let V31 = false;         // proformas, costo en cada venta y reporte de ganancia (v31_proformas_ganancia.sql)
   let V25 = false;         // factura electrónica de compra (v25_factura_compra.sql)         // precio 2 y descuento por cliente (v24_precios_cliente.sql)         // devoluciones parciales (v23_devoluciones.sql)         // exoneración de IVA en ventas (v22_exoneracion.sql)
   // pestañas y pantallas: sin v17 todos los del panel las ven, como antes
   const soyAdministrador = () => !ACCESO || ACCESO.rol === "administrador";
@@ -426,12 +427,13 @@
       V10 = !!vs.V10; V12 = !!vs.V12; V13 = !!vs.V13; V14 = !!vs.V14; V18 = !!vs.V18; V19 = !!vs.V19;
       V27 = !!c.v27; COBRO_ADMIN = V27 && !!c.cobro_admin;
       V28 = !!c.v28; DESC_MAX = Number(c.desc_max ?? 15);
+      V31 = !!c.v31;
       FE = c.fe || null;
       if (V13) cargarClientes();
     } else {
       // todas las preguntas a la base salen juntas (antes iban una por una y sumaban segundos)
       const probar = (q) => Promise.resolve(q).then((x) => x, (e) => ({ error: e }));
-      const [r, r9, r10, r11, r12, r13, r14, r15, r16, r18, r19, r21, r22, r23, r24, r25, r27, r28, r29, r30] = await Promise.all([
+      const [r, r9, r10, r11, r12, r13, r14, r15, r16, r18, r19, r21, r22, r23, r24, r25, r27, r28, r29, r30, r31] = await Promise.all([
         probar(db.from("avisos").select("id").limit(1)),
         probar(db.from("productos").select("codigo").limit(1)),
         probar(db.from("fe_emisor").select("*").eq("id", 1).maybeSingle()),
@@ -452,6 +454,7 @@
         probar(db.from("config_ventas").select("descuento_max").eq("id", 1).maybeSingle()),
         probar(db.from("fe_correos").select("id").limit(1)),
         esAdministradorReal() ? probar(db.from("respaldos_nube").select("id,fecha,ok,archivo,bytes,detalle").order("id", { ascending: false }).limit(20)) : { error: true },
+        probar(db.from("proformas").select("id").limit(1)),
         cargarCategorias()
       ]);
       V4 = r.error && U.esErrorRed(r.error) ? !!copia.leer().v4 : !r.error;
@@ -466,6 +469,8 @@
       else { V27 = !r27.error; COBRO_ADMIN = V27 && !!r27.data?.solo_admin; copia.poner("v27", V27); copia.poner("cobro_admin", COBRO_ADMIN); }
       V29 = !r29.error;
       V30 = !r30.error;
+      if (r31.error && U.esErrorRed(r31.error)) V31 = !!copia.leer().v31;
+      else { V31 = !r31.error; copia.poner("v31", V31); }
       if (V30) setTimeout(() => pintarRespaldoNube(r30.data || []), 0);
       if (r28.error && U.esErrorRed(r28.error)) { V28 = !!copia.leer().v28; DESC_MAX = Number(copia.leer().desc_max ?? 15); }
       else { V28 = !r28.error; DESC_MAX = V28 ? Number(r28.data?.descuento_max ?? 15) : 15; copia.poner("v28", V28); copia.poner("desc_max", DESC_MAX); }
@@ -482,6 +487,7 @@
     document.documentElement.classList.toggle("sin-v18", !V18);
     document.documentElement.classList.toggle("sin-v21", !V21);
     document.documentElement.classList.toggle("sin-v24", !V24);
+    document.documentElement.classList.toggle("sin-v31", !V31);
     document.documentElement.classList.toggle("sin-v25", !(V25 && V10 && !!FE?.activo));
     $("#tabCom").hidden = !V21;
     // formas de pago de v18: sin la base nueva no se ofrecen; lo abonado en Moriah solo lo anota el administrador
@@ -492,6 +498,8 @@
     $("#formDescuento").hidden = !V28 || !esAdministradorReal();
     $("#formDescuento").descuento_max.value = DESC_MAX;
     $("#tabBit").hidden = !V16;
+    $("#tabProf").hidden = !V31;
+    $("#boxGanancia").hidden = !V31;
     if (V16 && soyAdministrador()) cargarUsuarios();
     document.documentElement.classList.toggle("sin-v13", !V13);
     $("#tabCred").hidden = !V13;
@@ -544,7 +552,7 @@
     const admin = soyAdministrador();
     document.documentElement.classList.toggle("es-empleado", !admin);
     const ocultar = {
-      tabVen: !puede("ventas"), tabPreg: !puede("preguntas"), tabCaja: !puede("caja"), tabCred: !puede("credito"),
+      tabVen: !puede("ventas"), tabProf: !puede("ventas"), tabPreg: !puede("preguntas"), tabCaja: !puede("caja"), tabCred: !puede("credito"),
       tabComp: !(puede("ventas") || puede("reportes")), tabRep: !puede("reportes"), tabBit: !admin,
       tabProd: !(puede("productos") || puede("precios")), tabInv: !(puede("inventario") || puede("productos")),
       tabCat: !puede("productos"), tabAj: !admin, tabCom: !(puede("compras") || puede("inventario"))
@@ -626,6 +634,7 @@
     if (tab.id === "tabCaja") cargarCaja();
     if (tab.id === "tabPreg") cargarPreguntas();
     if (tab.id === "tabRep") cargarReportes();
+    if (tab.id === "tabProf") cargarProformas();
     if (tab.id === "tabBit") cargarBitacora();
     if (tab.id === "tabComp") cargarComprobantes();
     if (tab.id === "tabInv") cargarInventario();
@@ -702,7 +711,7 @@
   // copia liviana para usar sin internet (con miles de productos no cabe todo)
   const productoCorto = (p) => ({ id: p.id, nombre: p.nombre, codigo: p.codigo, precio: p.precio, unidad: p.unidad, categoria_id: p.categoria_id,
     activo: p.activo, agotado: p.agotado, destacado: p.destacado, existencia: p.existencia,
-    cabys: p.cabys, iva_codigo: p.iva_codigo, precio_oferta: p.precio_oferta, oferta_hasta: p.oferta_hasta, precio2: p.precio2 });
+    cabys: p.cabys, iva_codigo: p.iva_codigo, precio_oferta: p.precio_oferta, oferta_hasta: p.oferta_hasta, precio2: p.precio2, costo: p.costo });
   // Copia completa de los productos en esta compu (IndexedDB, sirve en el navegador y en la app instalada).
   // Al entrar se usa la copia de una vez y después se traen solo los productos que cambiaron
   // (todo cambio en productos actualiza updated_at). Una vez al día, o si no cuadra la cantidad, se baja todo.
@@ -885,6 +894,8 @@
     fp.descripcion.value = p?.descripcion || "";
     fp.precio.value = p?.precio ?? "";
     fp.precio2.value = p?.precio2 ?? "";
+    fp.costo.value = p?.costo ?? "";
+    $("#prodCostoLbl").hidden = !puede("precios");
     // sin permiso de precios: se ven pero no se cambian (la base tampoco deja)
     ["precio", "precio2", "precio_oferta", "oferta_hasta"].forEach((k) => { if (fp[k]) fp[k].disabled = !puede("precios"); });
     $("#prodSinPrecio").hidden = puede("precios");
@@ -1053,6 +1064,7 @@
         descripcion: fp.descripcion.value.trim() || null,
         precio: fp.precio.value === "" ? null : Math.max(0, Number(fp.precio.value)),
         ...(V24 && puede("precios") ? { precio2: fp.precio2.value === "" ? null : Math.max(1, Number(fp.precio2.value)) } : {}),
+        ...(V31 && puede("precios") ? { costo: fp.costo.value === "" || Number(fp.costo.value) <= 0 ? null : Math.round(Number(fp.costo.value) * 100) / 100 } : {}),
         unidad: fp.unidad.value.trim() || null,
         categoria_id: fp.categoria_id.value ? Number(fp.categoria_id.value) : null,
         destacado: fp.destacado.checked,
@@ -1354,7 +1366,7 @@
   };
   const QUE_BIT = {
     productos: "el producto", categorias: "la categoría", ajustes: "un dato del negocio", admins: "el usuario",
-    pedidos: "la venta", pedido_items: "un producto de la venta", pagos: "un pago de la venta", comprobantes_cliente: "un comprobante de pago",
+    pedidos: "la venta", proformas: "una proforma", config_ventas: "los límites de precio", pedido_items: "un producto de la venta", pagos: "un pago de la venta", comprobantes_cliente: "un comprobante de pago",
     facturas: "los datos de factura", avisos: "los avisos de Telegram", consultas: "una pregunta", fe_emisor: "los datos de facturación electrónica",
     clientes: "el cliente", abonos: "un abono de", entradas: "una entrada de mercadería", caja_turnos: "la caja", caja_movimientos: "un movimiento de caja",
     ajustes_inventario: "una salida o conteo de inventario", proveedores: "el proveedor", pagos_proveedor: "un pago a proveedor", fe_recibidos: "una factura de proveedor"
@@ -1362,7 +1374,7 @@
   const CAMPO_BIT = {
     precio: "Precio", precio_oferta: "Precio de oferta", oferta_hasta: "Oferta hasta", nombre: "Nombre", descripcion: "Descripción",
     activo: "Se ve en la tienda", agotado: "Agotado", destacado: "Recomendado", imagen_url: "Foto", categoria_id: "Categoría",
-    codigo: "Código", unidad: "Se vende por", cabys: "CABYS", iva_codigo: "IVA", costo: "Costo", estado: "Estado",
+    codigo: "Código", unidad: "Se vende por", cabys: "CABYS", iva_codigo: "IVA", costo: "Costo", costo_unit: "Costo", validez_dias: "Vale (días)", estado: "Estado",
     motivo_anulacion: "Motivo de anulación", cliente_nombre: "Cliente", cliente_telefono: "Teléfono", telefono: "Teléfono",
     total: "Total", monto: "Monto", metodo: "Medio de pago", medio: "Medio de pago", verificado: "Verificado", anulado: "Anulado",
     referencia: "Referencia", cantidad: "Cantidad", precio_unit: "Precio unitario", subtotal: "Subtotal", limite: "Límite de crédito",
@@ -1370,7 +1382,7 @@
     vence: "Vence", entrega: "Entrega", direccion: "Dirección", identificacion: "Identificación", correo: "Correo",
     telegram_token: "Token de Telegram", telegram_chat: "Chat de Telegram", motivo: "Motivo", proveedor: "Proveedor", documento: "Documento"
   };
-  const DINERO_BIT = /^(precio|precio_oferta|precio_unit|monto|total|costo|costo_envio|envio|limite|saldo|fondo|subtotal|contado|esperado|diferencia|total_costo)$/;
+  const DINERO_BIT = /^(precio|precio_oferta|precio_unit|monto|total|costo|costo_envio|envio|limite|saldo|fondo|subtotal|contado|esperado|diferencia|total_costo|costo_unit)$/;
   const OCULTOS_BIT = new Set(["id", "created_by", "hecho_por", "verificado_por", "abierta_por", "cerrada_por", "user_id", "pedido_id", "cliente_id", "producto_id", "updated_at"]);
   const campoBit = (k) => CAMPO_BIT[k] || (k.charAt(0).toUpperCase() + k.slice(1).replace(/_/g, " "));
   function valorBit(k, v) {
@@ -1953,6 +1965,7 @@
     if (!$("#dlgVenta").open) $("#dlgVenta").showModal();
   }
 
+  const esPF = () => V?.modo === "proforma";      // v31: el diálogo de venta armando una proforma
   const itemsEditables = () => !V.copia && (!V.pedido || (!!V.local && V.pedido.estado === "abierta") || (V.pedido.estado === "abierta" && Number(V.pedido.pagado_verificado) === 0));
 
   // ---------- ventas hechas sin internet (guardadas en esta compu) ----------
@@ -2247,6 +2260,7 @@
   function notaStock(it) {
     const disp = disponible(it.producto_id);
     if (!isFinite(disp)) return "";
+    if (esPF()) return disp > 0 ? `Hay ${cantTxt(disp)}` : `<span class="stock-bajo">No hay en inventario</span>`;   // la proforma no aparta
     const quedan = disp - usadoEnVenta(it.producto_id);
     if (quedan < 0) return `<span class="stock-sin">Solo hay ${cantTxt(Math.max(0, disp))}: baje la cantidad</span>`;
     if (quedan === 0) return `<span class="stock-bajo">Es lo último que hay</span>`;
@@ -2276,7 +2290,7 @@
     $("#itemsVenta").innerHTML = V.items.map((i, n) => `
       <tr data-n="${n}">
         <td><input data-k="descripcion" value="${U.esc(i.descripcion)}" maxlength="120" aria-label="Descripción" ${edit ? "" : "disabled"} />${edit ? `<small class="stock-nota" data-stock="${n}">${notaStock(i)}</small>` : ""}</td>
-        <td class="num"><input data-k="cantidad" type="number" min="0.01" step="0.01" value="${U.esc(i.cantidad)}" ${edit && isFinite(disponible(i.producto_id)) ? `max="${disponible(i.producto_id)}"` : ""} aria-label="Cantidad" ${edit ? "" : "disabled"} /></td>
+        <td class="num"><input data-k="cantidad" type="number" min="0.01" step="0.01" value="${U.esc(i.cantidad)}" ${edit && !esPF() && isFinite(disponible(i.producto_id)) ? `max="${disponible(i.producto_id)}"` : ""} aria-label="Cantidad" ${edit ? "" : "disabled"} /></td>
         <td class="num">${precioConLapiz(i) ? `<div class="precio-cel"><input data-k="precio_unit" type="number" value="${U.esc(i.precio_unit)}" aria-label="Precio unitario" disabled />${edit && puede("precios") ? `<button type="button" class="lapiz" data-precio-item="${n}" title="Cambiar el precio" aria-label="Cambiar el precio de ${U.esc(i.descripcion)}">✎</button>` : ""}</div>`
           : `<input data-k="precio_unit" type="number" min="0" step="0.01" value="${U.esc(i.precio_unit)}" aria-label="Precio unitario" ${edit ? "" : "disabled"} />`}</td>
         <td class="num" data-sub>${fmt(i.cantidad * i.precio_unit)}</td>
@@ -2364,6 +2378,7 @@
     pintarDevoluciones();
     $(".imprimir").hidden = !p;
     $("#btnBorrarVenta").hidden = !puedeBorrarVenta();
+    pintarModoProforma();
   }
 
   function pagoLocalHTML(g, n) {
@@ -2436,8 +2451,36 @@
     $("#ventaTotal").innerHTML = dev > 0
       ? `${fmt(t - dev)}<small class="total-dev">${fmt(t)} − ${fmt(dev)} devuelto</small>` : fmt(t);
     refrescarCobro(t);
+    pintarGananciaVenta();
     return t;
   }
+
+  // v31: ganancia estimada de esta venta, con el costo de hoy (solo quien ve reportes)
+  function pintarGananciaVenta() {
+    const el = $("#ventaGanancia");
+    if (!V31 || !puede("reportes") || !V || V.pedido?.estado === "anulada") { el.hidden = true; return; }
+    let venta = 0, costo = 0, sin = 0;
+    for (const i of V.items) {
+      const pr = prodDe(i.producto_id), sub = (Number(i.cantidad) || 0) * (Number(i.precio_unit) || 0);
+      if (!sub) continue;
+      if (!pr || !(Number(pr.costo) > 0)) { sin++; continue; }
+      const f = 1 + (TARIFA_PCT[pr.iva_codigo || "08"] ?? 13) / 100;
+      venta += sub / f; costo += Number(i.cantidad) * Number(pr.costo) / f;
+    }
+    if (!venta) { el.hidden = true; return; }
+    const g = venta - costo;
+    el.hidden = false;
+    // con el cliente al frente de la pantalla, la ganancia va escondida hasta que se pida
+    const ver = leerLS("lc_ver_ganancia", false);
+    el.classList.toggle("venta__ganancia--mal", ver && g < 0);
+    el.innerHTML = `<button type="button" class="enlace" data-ver-gan>${ver ? "Ocultar" : "Ver ganancia"}</button>` + (ver ? ` Ganancia estimada <b>${g < 0 ? "−" : ""}${fmt(Math.abs(r2(g)))}</b> (${(g / venta * 100).toLocaleString("es-CR", { maximumFractionDigits: 1 })} %, sin IVA)`
+      + (sin ? ` · ${sin} ${sin === 1 ? "renglón" : "renglones"} sin costo` : "") + (V.pedido ? " · con el costo de hoy" : "") : "");
+  }
+  $("#ventaGanancia").addEventListener("click", (e) => {
+    if (!e.target.closest("[data-ver-gan]")) return;
+    ponerLS("lc_ver_ganancia", !leerLS("lc_ver_ganancia", false));
+    pintarGananciaVenta();
+  });
 
   // edición de renglones
   $("#itemsVenta").addEventListener("input", (e) => {
@@ -2445,7 +2488,7 @@
     if (!tr || !k) return;
     const it = V.items[Number(tr.dataset.n)];
     it[k] = k === "descripcion" ? e.target.value : Number(e.target.value);
-    if (k === "cantidad" && it.producto_id) {
+    if (k === "cantidad" && it.producto_id && !esPF()) {
       const max = disponible(it.producto_id) - usadoEnVenta(it.producto_id, it);
       if (it.cantidad > max) {
         it.cantidad = Math.max(0, max);
@@ -2475,15 +2518,22 @@
   function limitesPrecio(it) {
     const prod = prodDe(it.producto_id), base = r2(precioVenta(prod, precioCatalogo(it.producto_id)));
     const pct = V28 ? DESC_MAX : 0;
-    return { base, pct, minimo: puede("precios") ? r2(base * (1 - pct / 100)) : base };
+    let minimo = puede("precios") ? r2(base * (1 - pct / 100)) : base;
+    // v31: al bajarlo, nunca por debajo del costo (con exoneración el costo baja igual que el precio).
+    // A su precio normal siempre se vende, aunque el costo esté más alto.
+    const costo = V31 && Number(prod?.costo) > 0 ? r2(precioConExo(prod, Number(prod.costo))) : null;
+    const porCosto = costo != null && Math.min(costo, base) > minimo;
+    if (porCosto) minimo = Math.min(costo, base);
+    return { base, pct, minimo, costo, porCosto };
   }
   function abrirPrecio(n) {
     const it = V.items[n]; if (!it) return;
     precioN = n;
-    const { base, pct, minimo } = limitesPrecio(it), admin = esAdministradorReal();
+    const { base, pct, minimo, costo, porCosto } = limitesPrecio(it), admin = esAdministradorReal();
     $("#precioProd").textContent = it.descripcion;
     $("#precioNuevo").value = it.precio_unit;
-    $("#precioInfo").textContent = `Precio normal ${fmt(base)}.` + (pct > 0 ? ` Se puede bajar hasta ${fmt(minimo)} (${pct} %).` : " No se puede bajar.")
+    $("#precioInfo").textContent = `Precio normal ${fmt(base)}.` + (minimo < base - 0.005 ? ` Se puede bajar hasta ${fmt(minimo)}${porCosto ? " (el costo)" : ` (${pct} %)`}.` : " No se puede bajar.")
+      + (admin && costo != null ? ` Costo ${fmt(costo)}.` : "")
       + (admin ? " Usted es administrador: puede bajarlo más, con confirmación." : "");
     $("#precioCat").checked = false;
     $("#precioCatLbl").hidden = !puede("precios") || !enLinea() || !!V.local;
@@ -2498,11 +2548,17 @@
     if (!it) { $("#dlgPrecio").close(); return; }
     const val = r2(Number($("#precioNuevo").value));
     if (!(val > 0)) { msg.textContent = "Escriba el precio."; return; }
-    const { base, pct, minimo } = limitesPrecio(it);
+    const { base, pct, minimo, costo, porCosto } = limitesPrecio(it);
     if (val < minimo - 0.005) {
-      if (!esAdministradorReal()) { msg.textContent = pct > 0 ? `No se puede bajar más de ${pct} %: lo mínimo es ${fmt(minimo)}. Pídale al administrador.` : "No se puede bajar el precio. Pídale al administrador."; return; }
+      if (!esAdministradorReal()) {
+        msg.textContent = porCosto ? `No se puede vender por debajo del costo: lo mínimo es ${fmt(minimo)}. Pídale al administrador.`
+          : minimo < base - 0.005 ? `No se puede bajar más de ${pct} %: lo mínimo es ${fmt(minimo)}. Pídale al administrador.` : "No se puede bajar el precio. Pídale al administrador.";
+        return;
+      }
       const baja = Math.round((1 - val / base) * 100);
-      if (!await preguntar(`${it.descripcion}: ${fmt(base)} → ${fmt(val)} es ${baja} % menos, más de lo permitido (${pct} %). ¿Seguro que es ese precio?`, { titulo: "Precio muy bajo", si: `Sí, ${fmt(val)}`, peligro: true })) return;
+      if (costo != null && val < costo - 0.005 && val < base - 0.005) {
+        if (!await preguntar(`${it.descripcion}: ${fmt(val)} es menos de lo que costó (${fmt(costo)}). Se pierde ${fmt(costo - val)} por unidad. ¿Seguro que es ese precio?`, { titulo: "Por debajo del costo", si: `Sí, ${fmt(val)}`, peligro: true })) return;
+      } else if (!await preguntar(`${it.descripcion}: ${fmt(base)} → ${fmt(val)} es ${baja} % menos, más de lo permitido (${pct} %). ¿Seguro que es ese precio?`, { titulo: "Precio muy bajo", si: `Sí, ${fmt(val)}`, peligro: true })) return;
     } else if (val > base * 2 && !await preguntar(`${it.descripcion}: ${fmt(base)} → ${fmt(val)} es más del doble del precio normal. ¿Seguro?`, { si: `Sí, ${fmt(val)}` })) return;
     if ($("#precioCat").checked) {
       const { error } = await db.from("productos").update({ precio: val }).eq("id", it.producto_id);
@@ -2661,6 +2717,13 @@
     { nada: "No se encontró. Use “Agregar renglón libre”." });
   async function agregarProducto(p) {
     if (!V || !$("#dlgVenta").open) return;
+    if (esPF()) {                                   // una proforma no aparta mercadería: se cotiza aunque no haya
+      const ya = V.items.find((i) => i.producto_id === p.id);
+      if (ya) ya.cantidad = Math.round((Number(ya.cantidad) + 1) * 100) / 100;
+      else V.items.push({ producto_id: p.id, descripcion: p.nombre + (p.unidad ? ` (${p.unidad})` : ""), cantidad: 1, precio_unit: p.precio != null ? precioVenta(p, precioCatalogo(p.id) ?? Number(p.precio)) : 0 });
+      V.dirty = true;
+      return pintarVenta();
+    }
     if (enLinea() && disponible(p.id) - usadoEnVenta(p.id) <= POCOS) {
       try { await conTiempo(refrescarExistencias([p.id]), 4000); } catch { /* sin respuesta: se sigue con lo que hay */ }
       if (!V) return;
@@ -2790,6 +2853,7 @@
   $("#btnCerrarVenta").addEventListener("click", async () => {
     // una venta nueva sin productos se cierra sin preguntar
     if (V && V.dirty && itemsEditables() && (V.pedido || V.items.length) && !await preguntar(V.pedido ? "Hay cambios sin guardar. ¿Cerrar igual?"
+      : esPF() ? (V.proforma ? "La proforma tiene cambios sin guardar. ¿Cerrar igual?" : "Esta proforma no se ha guardado y se pierde.")
       : "Esta venta no se ha guardado y se pierde. Si va a atender a otro cliente, use “Poner en espera”.", { titulo: V.pedido ? "" : "¿Cerrar sin guardar?", si: "Cerrar", peligro: true })) return;
     $("#dlgVenta").close();
   });
@@ -2959,6 +3023,12 @@
       const { error } = await db.rpc("poner_exoneracion", { p_pedido: id, p_ex: V.exo || null });
       if (error) aviso = `La venta se guardó, pero la exoneración no: ${errTxt(error)}`;
       else V.exoCambio = false;
+    }
+    // v31: venía de una proforma → queda como vendida
+    if (V31 && V.proforma && !antes) {
+      const { error } = await db.rpc("proforma_a_venta", { p_id: V.proforma, p_pedido: id });
+      if (error) aviso = aviso || `La venta se guardó, pero la proforma ${numPF(V.proforma)} sigue abierta: ${errTxt(error)}`;
+      else if (!$("#tProf").hidden) cargarProformas();
     }
     toast(aviso || "Venta guardada", !!aviso);
     refrescarExistencias(V.items.map((i) => i.producto_id));
@@ -5622,7 +5692,9 @@
       const p = (l.codigo && porCodigo.get(String(l.codigo).trim().toLowerCase())) || (l.cabys && porCabys.get(l.cabys)) || null;
       if (p && l.cantidad > 0) {
         const ya = ENT.get(p.id);
-        const costo = r.moneda === "CRC" && l.precio != null ? Math.round(l.precio * 100) / 100 : (p.costo != null ? Number(p.costo) : "");
+        // el costo va con IVA y con el descuento (MontoTotalLinea ÷ cantidad), como en la entrada a mano
+        const unit = l.monto != null && l.cantidad > 0 ? l.monto / l.cantidad : l.precio;
+        const costo = r.moneda === "CRC" && unit != null ? Math.round(unit * 100) / 100 : (p.costo != null ? Number(p.costo) : "");
         if (ya) ya.cant = Math.round(((Number(ya.cant) || 0) + l.cantidad) * 100) / 100;
         else ENT.set(p.id, { p, cant: l.cantidad, costo, precio: "" });
       }
@@ -6995,8 +7067,8 @@
   const esperar = (el, ok) => new Promise((res) => { if (ok) return res(); const t = setTimeout(res, 2500); el.addEventListener("load", () => { clearTimeout(t); res(); }, { once: true }); el.addEventListener("error", () => { clearTimeout(t); res(); }, { once: true }); });
 
   // imprime cualquier recibo (venta o cierre de caja) en el papel escogido
-  async function imprimirHTML(html) {
-    const papel = PAPELES[$("#papel").value] ? $("#papel").value : "80";
+  async function imprimirHTML(html, quiere) {
+    const pide = quiere || $("#papel").value, papel = PAPELES[pide] ? pide : "80";
     const css = $("#papelCss"), cambia = css.getAttribute("href") !== PAPELES[papel];
     const listoCss = esperar(css, !cambia);
     if (cambia) css.setAttribute("href", PAPELES[papel]);
@@ -7031,6 +7103,257 @@
     b.disabled = true;
     try { await imprimirHTML(reciboHTML({ cuenta: await cuentaParaRecibo() })); }
     finally { b.disabled = false; }
+  });
+
+  // =========================================================
+  //  PROFORMAS (v31): cotizaciones armadas en el mismo diálogo de la venta
+  // =========================================================
+  const numPF = (id) => "PF-" + String(id).padStart(5, "0");
+  let PFS = [], pfVista = "abierta";
+  (function () {
+    let g = null;
+    try { g = localStorage.getItem("lc_papel_pf"); } catch { /* sin almacenamiento */ }
+    if (PAPELES[g]) $("#papelPf").value = g;
+  })();
+  $("#papelPf").addEventListener("change", (e) => { try { localStorage.setItem("lc_papel_pf", e.target.value); } catch { /* sin almacenamiento */ } });
+  const totalPF = (items) => items.reduce((a, i) => a + r2((Number(i.cantidad) || 0) * (Number(i.precio_unit) || 0)), 0);
+
+  function pfCampos(pf) {
+    $("#pfValidez").value = pf?.validez_dias || 8;
+    $("#pfCorreo").value = pf?.cliente_correo || "";
+    $("#pfCedula").value = pf?.cliente_identificacion || "";
+    $("#pfMsg").textContent = "";
+  }
+  ["#pfValidez", "#pfCorreo", "#pfCedula"].forEach((s) => $(s).addEventListener("input", () => { if (V) V.dirty = true; }));
+
+  function pintarModoProforma() {
+    const pf = esPF();
+    $("#dlgVenta").classList.toggle("venta--proforma", pf);
+    $("#boxProforma").hidden = !pf;
+    $("#btnComoProforma").hidden = pf || !V31 || !puede("ventas") || !!V.pedido || !!V.local || !!V.copia || !V.items.length || !enLinea();
+    if (!pf) {
+      if (V.proforma && !V.pedido) $("#ventaEstado").innerHTML += ` <span class="etq">Viene de la proforma ${numPF(V.proforma)}</span>`;
+      return;
+    }
+    $("#ventaTitulo").textContent = V.proforma ? `Proforma ${numPF(V.proforma)}` : "Nueva proforma";
+    $("#ventaEstado").innerHTML = !V.proforma || !V.pf ? "Sin guardar"
+      : String(V.pf.vence) < hoyCR() ? `<span class="etq etq--por_verificar">Venció el ${fechaDia(V.pf.vence)}</span> Al guardarla otra vez vale desde hoy.`
+      : `Guardada · vale hasta el ${fechaDia(V.pf.vence)}`;
+    $("#btnGuardarPf").textContent = V.proforma ? "Guardar cambios" : "Guardar proforma";
+    $("#btnImprimirPf").disabled = $("#btnWaPf").disabled = $("#btnPfAVenta").disabled = !V.items.length;
+  }
+
+  // proforma nueva en blanco
+  function nuevaProforma() {
+    if ($("#dlgVenta").open) return toast("Primero cierre la venta que tiene abierta.", true);
+    abrirBorrador({ cliente_nombre: "", cliente_telefono: "", items: [] });
+    $("#formVenta").cliente_nombre.value = "";
+    Object.assign(V, { modo: "proforma", proforma: null, pf: null, dirty: false });
+    pfCampos(null);
+    pintarVenta();
+    $("#formVenta").cliente_nombre.focus();
+  }
+  // abre una guardada (para cambiarla o venderla) o la copia en una nueva con los precios de hoy
+  function abrirProforma(x, { copiar = false, vender = false } = {}) {
+    if ($("#dlgVenta").open) return toast("Primero cierre la venta que tiene abierta.", true);
+    abrirBorrador({ cliente_nombre: x.cliente_nombre, cliente_telefono: x.cliente_telefono || "", nota: x.nota || "",
+      items: x.items.map((i) => ({ producto_id: i.producto_id || null, descripcion: i.descripcion, cantidad: Number(i.cantidad), precio_unit: Number(i.precio_unit) })) });
+    Object.assign(V, { modo: "proforma", proforma: copiar ? null : x.id, pf: copiar ? null : { ...x }, dirty: copiar });
+    pfCampos(x);
+    if (copiar) preciosDeHoy();
+    pintarVenta();
+    if (vender) pasarAVenta();
+  }
+  // pone el precio de hoy a los productos del catálogo; devuelve cuántos cambiaron
+  function preciosDeHoy() {
+    let n = 0;
+    for (const i of V.items) {
+      const pr = prodDe(i.producto_id);
+      if (!pr || pr.precio == null) continue;
+      const hoy = r2(precioVenta(pr, precioCatalogo(pr.id) ?? Number(pr.precio)));
+      if (Math.abs(hoy - Number(i.precio_unit)) >= 0.005) { i.precio_unit = hoy; n++; }
+    }
+    if (n) V.dirty = true;
+    return n;
+  }
+  function datosProforma() {
+    const f = $("#formVenta");
+    return {
+      cliente_nombre: f.cliente_nombre.value.trim(), cliente_telefono: f.cliente_telefono.value.trim() || null, nota: f.nota.value.trim() || null,
+      cliente_correo: $("#pfCorreo").value.trim() || null, cliente_identificacion: $("#pfCedula").value.trim() || null,
+      validez_dias: Math.round(Number($("#pfValidez").value)) || 8,
+      items: V.items.map((i) => ({ producto_id: i.producto_id || null, descripcion: String(i.descripcion || "").trim(), cantidad: Number(i.cantidad), precio_unit: Number(i.precio_unit) || 0 }))
+    };
+  }
+  async function guardarProforma() {
+    const msg = $("#pfMsg"), d = datosProforma();
+    msg.textContent = "";
+    if (d.cliente_nombre.length < 2) { msg.textContent = "Escriba el nombre del cliente."; $("#formVenta").cliente_nombre.focus(); return false; }
+    if (d.cliente_telefono && !/^[0-9 +()-]{8,20}$/.test(d.cliente_telefono)) { msg.textContent = "Revise el teléfono del cliente."; return false; }
+    if (!d.items.length) { msg.textContent = "Agregue al menos un producto."; return false; }
+    if (d.items.some((i) => !i.descripcion || !(i.cantidad > 0) || i.precio_unit < 0)) { msg.textContent = "Cada renglón necesita descripción, cantidad mayor que 0 y precio."; return false; }
+    if (d.validez_dias < 1 || d.validez_dias > 90) { msg.textContent = "La proforma vale de 1 a 90 días."; $("#pfValidez").focus(); return false; }
+    if (d.cliente_correo && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.cliente_correo)) { msg.textContent = "Revise el correo."; $("#pfCorreo").focus(); return false; }
+    if (!enLinea()) { msg.textContent = "Las proformas se guardan con internet."; return false; }
+    const b = $("#btnGuardarPf");
+    b.disabled = true;
+    try {
+      const { data, error } = await db.rpc("guardar_proforma", { p_id: V.proforma || null, p: d });
+      if (error) { msg.textContent = errTxt(error); return false; }
+      V.pf = { ...d, cliente_correo: d.cliente_correo ? d.cliente_correo.toLowerCase() : null, id: data.id, total: data.total, vence: data.vence, estado: "abierta",
+        created_at: V.pf?.created_at || new Date().toISOString() };
+      V.proforma = data.id;
+      V.dirty = false;
+      toast(`Proforma ${numPF(data.id)} guardada`);
+      pintarVenta();
+      if (!$("#tProf").hidden) cargarProformas();
+      return true;
+    } finally { b.disabled = false; }
+  }
+  // sin guardar no se imprime ni se manda (así el número y la fecha son los de verdad)
+  const proformaLista = async () => (V.proforma && !V.dirty && V.pf) || await guardarProforma();
+  async function pasarAVenta() {
+    if (!V.items.length) return;
+    if (V.proforma && V.dirty && !(await guardarProforma())) return;
+    if (V.pf && String(V.pf.vence) < hoyCR()
+        && await preguntar(`La proforma venció el ${fechaDia(V.pf.vence)}. ¿Cobrar con los precios de hoy?`, { si: "Precios de hoy", no: "Dejar los de la proforma" })) {
+      const n = preciosDeHoy();
+      toast(n ? `Se actualizaron ${n} ${n === 1 ? "precio" : "precios"}.` : "Los precios no han cambiado.");
+    }
+    V.modo = null;
+    V.dirty = true;
+    pintarVenta();
+    toast(V.proforma ? `Ahora es una venta. Al guardarla o cobrarla, la proforma ${numPF(V.proforma)} queda como vendida.` : "Ahora es una venta.");
+  }
+  $("#btnGuardarPf").addEventListener("click", guardarProforma);
+  $("#btnImprimirPf").addEventListener("click", async () => { if (await proformaLista()) imprimirHTML(proformaHTML(V.pf), $("#papelPf").value); });
+  $("#btnWaPf").addEventListener("click", async () => { if (await proformaLista()) waProforma(V.pf); });
+  $("#btnPfAVenta").addEventListener("click", pasarAVenta);
+  $("#btnComoProforma").addEventListener("click", () => {
+    Object.assign(V, { modo: "proforma", proforma: null, pf: null });
+    pfCampos(null);
+    pintarVenta();
+    $("#pfValidez").focus();
+  });
+  $("#btnNuevaProforma").addEventListener("click", nuevaProforma);
+
+  function proformaHTML(pf) {
+    const aj = ajustesCache, fila = (a, b) => `<div class="r-fila"><span>${a}</span><span>${b}</span></div>`;
+    const tels = [aj.telefono || C.TELEFONO, aj.telefono2 || C.TELEFONO2].filter(Boolean).map(U.esc).join(" / ");
+    let iva = 0;
+    const items = pf.items.map((i) => {
+      const sub = r2(Number(i.cantidad) * Number(i.precio_unit)), t = TARIFA_PCT[prodDe(i.producto_id)?.iva_codigo || "08"] ?? 13;
+      iva += sub - sub / (1 + t / 100);
+      return `<div class="r-item"><div class="r-item__desc">${U.esc(i.descripcion)}</div>
+        ${fila(`${Number(i.cantidad).toLocaleString("es-CR")} × ${fmt(i.precio_unit)}`, fmt(sub))}</div>`;
+    }).join("");
+    const total = totalPF(pf.items);
+    iva = r2(iva);
+    return `
+      <div class="r-cab">
+        <img class="r-logo" src="assets/img/marca.png" alt="" />
+        <b class="r-neg">${U.esc(C.NEGOCIO)}</b>
+        <span class="r-peq">${U.esc(aj.direccion || C.DIRECCION)}</span>
+        ${tels ? `<span class="r-peq">Tel. ${tels}</span>` : ""}
+        ${FE?.identificacion ? `<span class="r-peq">${U.esc(FE.nombre)}</span><span class="r-peq">${U.esc(TIPO_ID[FE.tipo_id] || FE.tipo_id)} ${U.esc(FE.identificacion)}</span>` : ""}
+      </div>
+      <div class="r-lin"></div>
+      <div class="r-tit r-centro">PROFORMA</div>
+      ${fila("N.º", `<b>${numPF(pf.id)}</b>`)}
+      ${fila("Fecha", fechaCR(pf.created_at, { dateStyle: "short" }))}
+      ${fila("Válida hasta", `<b>${fechaDia(pf.vence)}</b>`)}
+      ${fila("Cliente", U.esc(pf.cliente_nombre))}
+      ${pf.cliente_identificacion ? fila("Cédula", U.esc(pf.cliente_identificacion)) : ""}
+      ${pf.cliente_telefono ? fila("Teléfono", U.esc(U.fmtTel(pf.cliente_telefono))) : ""}
+      ${pf.cliente_correo ? `<div class="r-peq">${U.esc(pf.cliente_correo)}</div>` : ""}
+      <div class="r-lin"></div>
+      ${items}
+      <div class="r-lin"></div>
+      ${iva > 0 ? fila("Subtotal sin IVA", fmt(total - iva)) + fila("IVA", fmt(iva)) : ""}
+      <div class="r-fila r-total"><span>Total</span><span>${fmt(total)}</span></div>
+      ${pf.nota ? `<div class="r-lin"></div><div class="r-peq">Nota: ${U.esc(pf.nota)}</div>` : ""}
+      <div class="r-lin"></div>
+      <div class="r-centro r-peq">Precios en colones, con IVA incluido, válidos hasta la fecha indicada y sujetos a existencias. Esta proforma no es una factura.</div>
+      <div class="r-centro r-peq">Impreso ${fechaCR(new Date().toISOString(), { dateStyle: "short", timeStyle: "short" })}</div>`;
+  }
+  function waProforma(pf) {
+    const tel = U.soloDigitos(pf.cliente_telefono);
+    const msg = [
+      `¡Hola, ${pf.cliente_nombre}! Le enviamos la proforma ${numPF(pf.id)} de ${C.NEGOCIO}:`,
+      ...pf.items.map((i) => `• ${Number(i.cantidad).toLocaleString("es-CR")} × ${i.descripcion} — ${fmt(Number(i.cantidad) * Number(i.precio_unit))}`),
+      `Total: ${fmt(totalPF(pf.items))} (IVA incluido)`,
+      `Precios válidos hasta el ${fechaDia(pf.vence)}, sujetos a existencias.`,
+      pf.nota ? `Nota: ${pf.nota}` : null,
+      "",
+      "Con gusto le atendemos cualquier consulta. ¡Gracias!"
+    ].filter((l) => l !== null).join("\n");
+    // sin teléfono, WhatsApp pregunta a quién mandarlo
+    const w = window.open(`https://wa.me/${tel.length >= 8 ? (tel.length === 8 ? "506" + tel : tel) : ""}?text=${encodeURIComponent(msg)}`, "_blank");
+    if (w) w.opener = null;
+  }
+
+  // ---------- lista de proformas ----------
+  async function cargarProformas() {
+    if (!V31) return;
+    const ul = $("#listaProformas");
+    $$("#pfVista [data-pv]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.pv === pfVista)));
+    if (!enLinea()) { PFS = []; ul.innerHTML = `<li class="vacio-adm">Las proformas se ven con internet.</li>`; return; }
+    if (!PFS.length) ul.innerHTML = `<li class="vacio-adm">Cargando…</li>`;
+    const { data, error } = await db.from("proformas").select("*, proforma_items(id,producto_id,descripcion,cantidad,precio_unit)")
+      .eq("estado", pfVista).order("id", { ascending: false }).limit(300);
+    if (error) { ul.innerHTML = ""; return toast(errTxt(error), true); }
+    PFS = data.map(({ proforma_items: it, ...x }) => ({ ...x, items: (it || []).sort((a, b) => a.id - b.id) }));
+    pintarProformas();
+  }
+  function pintarProformas() {
+    const q = norm($("#pfBuscar").value), hoy = hoyCR(), nq = q.replace(/\D/g, "").replace(/^0+/, "");
+    const lista = PFS.filter((x) => !q || norm(x.cliente_nombre).includes(q) || (nq && String(x.id) === nq) || U.soloDigitos(x.cliente_telefono || "").includes(q.replace(/\D/g, "") || "~"));
+    const vacio = { abierta: "No hay proformas abiertas. Toque <b>Nueva proforma</b>, o en una venta nueva toque <b>Guardar como proforma</b>.", convertida: "Ninguna proforma se ha pasado a venta todavía.", anulada: "No hay proformas anuladas." };
+    $("#listaProformas").innerHTML = lista.map((x) => {
+      const vencida = x.estado === "abierta" && String(x.vence) < hoy, n = x.items.length;
+      const estado = x.estado === "abierta" ? (vencida ? `<span class="rojo">venció el ${fechaDia(x.vence)}</span>` : `vale hasta el ${fechaDia(x.vence)}`)
+        : x.estado === "convertida" ? "pasada a venta" : "anulada";
+      return `<li class="fila fila--pago">
+        <div class="fila__monto"><b>${fmt(x.total)}</b><small>${fechaCR(x.created_at, { dateStyle: "medium" })}</small></div>
+        <div class="fila__txt">
+          <b>${numPF(x.id)} · ${U.esc(x.cliente_nombre)}</b>
+          <small>${n} ${n === 1 ? "renglón" : "renglones"}${x.cliente_telefono ? " · " + U.esc(U.fmtTel(x.cliente_telefono)) : ""} · ${estado}${x.nota ? " · " + U.esc(x.nota) : ""}</small>
+        </div>
+        <div class="fila__acc">
+          <button type="button" class="btn btn--sm btn--linea" data-pf-imp="${x.id}">Imprimir</button>
+          <button type="button" class="btn btn--sm btn--wa" data-pf-wa="${x.id}">WhatsApp</button>
+          ${x.estado === "abierta" ? `<button type="button" class="btn btn--sm btn--linea" data-pf-abrir="${x.id}">Abrir</button>
+            <button type="button" class="btn btn--sm btn--negro" data-pf-vender="${x.id}">Pasar a venta</button>` : ""}
+          ${x.estado === "convertida" && x.pedido_id ? `<button type="button" class="btn btn--sm btn--linea" data-pf-venta="${x.pedido_id}">Ver la venta</button>` : ""}
+          <button type="button" class="enlace" data-pf-copiar="${x.id}" title="Hace una proforma nueva igual, con los precios de hoy">Copiar</button>
+          ${x.estado === "abierta" ? `<button type="button" class="enlace enlace--peligro" data-pf-anular="${x.id}">Anular</button>` : ""}
+          ${x.estado === "anulada" ? `<button type="button" class="enlace" data-pf-reabrir="${x.id}">Volver a abrir</button>` : ""}
+        </div>
+      </li>`;
+    }).join("") || `<li class="vacio-adm">${q ? "Ninguna proforma coincide con la búsqueda." : vacio[pfVista]}</li>`;
+  }
+  $("#pfBuscar").addEventListener("input", pintarProformas);
+  $("#pfVista").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-pv]"); if (!b || b.dataset.pv === pfVista) return;
+    pfVista = b.dataset.pv; PFS = []; cargarProformas();
+  });
+  $("#listaProformas").addEventListener("click", async (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    const id = Number(b.dataset.pfImp || b.dataset.pfWa || b.dataset.pfAbrir || b.dataset.pfVender || b.dataset.pfCopiar || b.dataset.pfAnular || b.dataset.pfReabrir);
+    const x = PFS.find((p) => p.id === id);
+    if (b.dataset.pfVenta) return abrirVenta(Number(b.dataset.pfVenta));
+    if (!x) return;
+    if (b.dataset.pfImp) return imprimirHTML(proformaHTML(x), $("#papelPf").value);
+    if (b.dataset.pfWa) return waProforma(x);
+    if (b.dataset.pfAbrir) return abrirProforma(x);
+    if (b.dataset.pfVender) return abrirProforma(x, { vender: true });
+    if (b.dataset.pfCopiar) return abrirProforma(x, { copiar: true });
+    const anular = !!b.dataset.pfAnular;
+    if (anular && !await preguntar(`¿Anular la proforma ${numPF(x.id)} de ${x.cliente_nombre}?`)) return;
+    const { error } = await db.rpc("anular_proforma", { p_id: x.id, p_anular: anular });
+    if (error) return toast(errTxt(error), true);
+    toast(anular ? "Proforma anulada" : "La proforma volvió a quedar abierta");
+    cargarProformas();
   });
 
   // ---------- turno y cierre de caja ----------
@@ -7354,11 +7677,106 @@
     if (!V4) return;
     const [d, h] = rangoPeriodo(repPeriodo);
     $("#repRango").textContent = "Cargando…";
-    const { data, error } = await db.rpc("reporte_ventas", { p_desde: d, p_hasta: h });
+    const [{ data, error }, gan] = await Promise.all([
+      db.rpc("reporte_ventas", { p_desde: d, p_hasta: h }),
+      V31 ? db.rpc("reporte_ganancia", { p_desde: d, p_hasta: h }) : null
+    ]);
     if (error) { $("#repRango").textContent = ""; return toast(errTxt(error), true); }
     repDatos = data;
     pintarReportes();
+    if (gan?.error) { $("#boxGanancia").hidden = true; toast("Ganancia: " + errTxt(gan.error), true); }
+    else if (gan) { GAN = gan.data; $("#boxGanancia").hidden = false; pintarGanancia(); }
   }
+
+  // ---------- v31: ganancia ----------
+  let GAN = null, ganVista = "productos";
+  const MAX_GAN = 300;
+  const pct1 = (n) => (n == null || !isFinite(n) ? "—" : (n < 0 ? "−" : "") + Math.abs(n).toLocaleString("es-CR", { maximumFractionDigits: 1 }) + " %");
+  // la ganancia solo cuenta lo que tiene costo: lo vendido con costo − el costo
+  const ganDe = (x) => (x.costo == null ? null : Number(x.venta_con_costo || 0) - Number(x.costo));
+  const margenDe = (x) => { const g = ganDe(x), v = Number(x.venta_con_costo || 0); return g == null || !v ? null : (g / v) * 100; };
+  const dinero = (n) => (n == null ? "—" : (n < 0 ? "−" : "") + fmt(Math.abs(r2(n))));
+  function pintarGanancia() {
+    const g = GAN; if (!g) return;
+    const venta = Number(g.venta) || 0, vcc = Number(g.venta_con_costo) || 0, costo = Number(g.costo) || 0, gan = vcc - costo;
+    const cubierto = venta > 0 ? (vcc / venta) * 100 : null, n = Number(g.ventas) || 0;
+    $("#ganCifras").innerHTML = [
+      ["Ganancia", vcc > 0 ? dinero(gan) : "—", vcc > 0 ? `de ${fmt(vcc)} vendido con costo` : "Todavía no hay costos"],
+      ["Margen", pct1(vcc > 0 ? (gan / vcc) * 100 : null), "ganancia ÷ lo vendido"],
+      ["Vendido sin IVA", fmt(venta), `${n} ${n === 1 ? "venta" : "ventas"}`],
+      ["Tiene costo", pct1(cubierto), venta - vcc > 0.5 ? `${fmt(venta - vcc)} vendido sin costo` : venta ? "todo lo vendido" : ""]
+    ].map(([t, v, sm]) => `<div><dt>${t}</dt><dd>${v}${sm ? `<small>${U.esc(sm)}</small>` : ""}</dd></div>`).join("");
+    const av = [];
+    if (venta > 0 && cubierto < 95) av.push(`Solo ${pct1(cubierto)} de lo vendido tiene costo, así que la ganancia de arriba es parcial. Escoja <b>Sin costo</b> en la lista para ver a qué productos ponérselo.`);
+    if (Number(g.costo_hoy) > 0) av.push(`${g.costo_hoy} ${Number(g.costo_hoy) === 1 ? "renglón se vendió" : "renglones se vendieron"} antes de tener costo: se calcularon con el costo de hoy.`);
+    $("#ganAviso").hidden = !av.length;
+    $("#ganAviso").innerHTML = av.join(" ");
+    $$("#ganVista [data-gv]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.gv === ganVista)));
+    pintarTablaGan();
+  }
+  function filasGan() {
+    const g = GAN, q = norm($("#ganBuscar").value), orden = $("#ganOrden").value;
+    let filas = (ganVista === "ventas" ? g.por_venta : ganVista === "categorias" ? g.categorias : g.productos) || [];
+    if (q) filas = filas.filter((x) => norm([x.nombre, x.codigo, x.cliente].filter(Boolean).join(" ")).includes(q));
+    const sinCosto = (x) => x.costo == null || x.sin_costo;
+    if (orden === "sin_costo") filas = filas.filter(sinCosto).sort((a, b) => b.venta - a.venta);
+    else if (orden === "margen_bajo") filas = filas.filter((x) => margenDe(x) != null).sort((a, b) => margenDe(a) - margenDe(b));
+    else if (orden === "venta") filas = [...filas].sort((a, b) => b.venta - a.venta);
+    else filas = [...filas].sort((a, b) => (ganDe(b) ?? -Infinity) - (ganDe(a) ?? -Infinity) || b.venta - a.venta);
+    return filas;
+  }
+  function pintarTablaGan() {
+    const filas = filasGan(), tot = filas.length, ver = filas.slice(0, MAX_GAN);
+    const celdas = (x) => {
+      const ga = ganDe(x), m = margenDe(x), mal = ga != null && ga < 0;
+      const nota = x.costo != null && Number(x.venta_con_costo || 0) < Number(x.venta) - 0.5 ? ' <small class="gan-parcial" title="Parte de lo vendido no tiene costo">parcial</small>' : "";
+      return `<td class="num">${fmt(x.venta)}</td><td class="num">${x.costo == null ? '<span class="gan-sin">sin costo</span>' : fmt(x.costo)}</td>
+        <td class="num ${mal ? "rojo" : ""}">${dinero(ga)}${nota}</td><td class="num ${mal ? "rojo" : ""}">${pct1(m)}</td>`;
+    };
+    let cab, cuerpo;
+    if (ganVista === "ventas") {
+      cab = "<th>Venta</th><th>Fecha</th><th>Cliente</th>";
+      cuerpo = ver.map((x) => `<tr><td><button type="button" class="enlace" data-gan-venta="${x.id}">${U.esc(x.codigo || "#" + x.id)}</button></td>
+        <td>${fechaCR(x.fecha, { dateStyle: "short" })}</td><td>${U.esc(x.cliente || "")}</td>${celdas(x)}</tr>`);
+    } else if (ganVista === "categorias") {
+      cab = "<th>Categoría</th>";
+      cuerpo = ver.map((x) => `<tr><td>${U.esc(x.nombre)}</td>${celdas(x)}</tr>`);
+    } else {
+      cab = '<th>Producto</th><th class="num">Cant.</th>';
+      cuerpo = ver.map((x) => `<tr><td>${x.id && puede("precios") ? `<button type="button" class="enlace" data-gan-prod="${x.id}">${U.esc(x.nombre)}</button>` : U.esc(x.nombre)}${x.codigo ? ` <small>${U.esc(x.codigo)}</small>` : ""}</td>
+        <td class="num">${Number(x.cantidad).toLocaleString("es-CR")}</td>${celdas(x)}</tr>`);
+    }
+    $("#ganTabla").innerHTML = `<thead><tr>${cab}<th class="num">Vendido</th><th class="num">Costo</th><th class="num">Ganancia</th><th class="num">Margen</th></tr></thead>
+      <tbody>${cuerpo.join("") || `<tr><td colspan="7" class="vacio-adm">${GAN.venta > 0 ? "Nada que mostrar con ese filtro." : "No hay ventas en este periodo."}</td></tr>`}</tbody>`;
+    $("#ganPie").textContent = tot > MAX_GAN ? `Se muestran ${MAX_GAN} de ${tot.toLocaleString("es-CR")}. Descargue el Excel para verlos todos.` : "";
+  }
+  $("#ganVista").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-gv]"); if (!b) return;
+    ganVista = b.dataset.gv; pintarGanancia();
+  });
+  $("#ganOrden").addEventListener("change", () => GAN && pintarTablaGan());
+  $("#ganBuscar").addEventListener("input", () => GAN && pintarTablaGan());
+  $("#ganTabla").addEventListener("click", (e) => {
+    const v = e.target.closest("[data-gan-venta]");
+    if (v) return abrirVenta(Number(v.dataset.ganVenta));
+    const p = e.target.closest("[data-gan-prod]");
+    if (p) { const pr = prodDe(Number(p.dataset.ganProd)); if (pr) abrirProducto(pr); }
+  });
+  $("#btnGananciaXlsx").addEventListener("click", () => {
+    if (!GAN) return;
+    const g = GAN, num = (n) => (n == null ? "" : r2(Number(n)));
+    const fila = (x) => [num(x.venta), num(x.costo), num(ganDe(x)), margenDe(x) == null ? "" : Math.round(margenDe(x) * 10) / 10];
+    const ord = (l) => [...(l || [])].sort((a, b) => (ganDe(b) ?? -Infinity) - (ganDe(a) ?? -Infinity) || b.venta - a.venta);
+    const cab = ["Vendido sin IVA", "Costo sin IVA", "Ganancia", "Margen %"];
+    const xlsx = XlsxMini.libro([
+      { nombre: "Por producto", anchos: [16, 50, 10, 16, 16, 16, 10, 10], dinero: [3, 4, 5], filas: [["Código", "Producto", "Cantidad", ...cab, "Sin costo"],
+        ...ord(g.productos).map((x) => [x.codigo || "", x.nombre, Number(x.cantidad), ...fila(x), x.sin_costo ? "Sí" : ""])] },
+      { nombre: "Por categoría", anchos: [34, 16, 16, 16, 10], dinero: [1, 2, 3], filas: [["Categoría", ...cab], ...ord(g.categorias).map((x) => [x.nombre, ...fila(x)])] },
+      { nombre: "Por venta", anchos: [14, 12, 34, 16, 16, 16, 10], dinero: [3, 4, 5], filas: [["Venta", "Fecha", "Cliente", ...cab],
+        ...(g.por_venta || []).map((x) => [x.codigo || x.id, new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date(x.fecha)), x.cliente || "", ...fila(x)])] }
+    ]);
+    descargar(xlsx, `ganancia-${g.desde}-a-${g.hasta}.xlsx`);
+  });
   const fechaLarga = (s) => new Date(s + "T12:00:00-06:00").toLocaleDateString("es-CR", { day: "numeric", month: "long", year: "numeric", timeZone: TZ });
   function pintarReportes() {
     const r = repDatos;
@@ -7461,6 +7879,7 @@
     ["codigo", "Código", /^(codigo|cod|codigo interno|sku|codigo de barras)$/],
     ["categoria", "Categoría", /^categoria/],
     ["precio", "Precio", /^precio( normal| colones| ₡)?$/],
+    ["costo", "Costo", /^(precio de )?costo( unitario| unit\.?| con iva| ₡)?$/],
     ["existencia", "Existencia", /^(existencia|exist ?1?|stock|inventario|cantidad)$/],
     ["unidad", "Se vende por", /^(se vende por|unidad|presentacion|medida)/],
     ["descripcion", "Descripción", /^descripcion/],
@@ -7470,9 +7889,10 @@
     ["imagen_url", "Foto (enlace)", /^(foto|imagen)/],
     ["cabys", "CABYS", /^(codigo )?cabys$/]
   ];
-  const ANCHOS = [44, 16, 26, 12, 11, 16, 50, 10, 13, 10, 50, 16];
+  const ANCHOS = [44, 16, 26, 12, 12, 11, 16, 50, 10, 13, 10, 50, 16];
   const COLS_V4 = ["agotado"], COLS_V9 = ["codigo", "existencia", "cabys"];
-  const colUsable = (k) => (V4 || !COLS_V4.includes(k)) && (V9 || !COLS_V9.includes(k));
+  // el costo (v31) solo lo importa quien puede cambiar precios
+  const colUsable = (k) => (V4 || !COLS_V4.includes(k)) && (V9 || !COLS_V9.includes(k)) && (k !== "costo" || (V31 && puede("precios")));
   function descargar(blob, nombre) {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob); a.download = nombre;
@@ -7485,7 +7905,7 @@
     const sn = (b) => (b ? "Sí" : "No"), cat = (id) => categorias.find((c) => c.id === id)?.nombre || "";
     const valor = {
       nombre: (p) => p.nombre, codigo: (p) => p.codigo || "", categoria: (p) => cat(p.categoria_id),
-      precio: (p) => (p.precio == null ? "" : Number(p.precio)), existencia: (p) => (p.existencia == null ? "" : Number(p.existencia)),
+      precio: (p) => (p.precio == null ? "" : Number(p.precio)), costo: (p) => (p.costo == null ? "" : Number(p.costo)), existencia: (p) => (p.existencia == null ? "" : Number(p.existencia)),
       unidad: (p) => p.unidad || "", descripcion: (p) => p.descripcion || "", activo: (p) => sn(p.activo), destacado: (p) => sn(p.destacado),
       agotado: (p) => sn(p.agotado), imagen_url: (p) => p.imagen_url || "", cabys: (p) => p.cabys || ""
     };
@@ -7554,7 +7974,7 @@
       if (iMoriah >= 0) {
         const col = (t) => cab.indexOf(t);
         mapa = [["codigo", col("codigo")], ["cabys", col("codigo cabys")], ["nombre", col("codigo cabys") + 1],
-                ["unidad", col("unidad")], ["precio", col("precio")], ["existencia", col("exist 1")]].filter(([k, i]) => i >= 0 && colUsable(k));
+                ["unidad", col("unidad")], ["precio", col("precio")], ["costo", col("costo")], ["existencia", col("exist 1")]].filter(([k, i]) => i >= 0 && colUsable(k));
       } else {
         mapa = COLS.map(([k, , re]) => [k, cab.findIndex((h) => re.test(h))]).filter(([k, i]) => i >= 0 && colUsable(k));
       }
@@ -7570,6 +7990,7 @@
         for (const [k, i] of mapa) {
           const v = f.celdas[i] ?? "";
           if (k === "precio") { const p = leerPrecio(v); if (p.error) error = p.error; else fila.precio = p.v === "0" ? "" : p.v; }
+          else if (k === "costo") { const p = leerPrecio(v); if (p.error) error = p.error.replace("Precio", "Costo"); else if (p.v !== "" && p.v !== "0") fila.costo = p.v; }
           else if (k === "existencia") { const c = leerCantidad(v); if (c.error) error = c.error; else if (c.v !== "") fila.existencia = c.v; }
           else if (["activo", "destacado", "agotado"].includes(k)) { const b = leerSiNo(v); if (b === null) error = `No se entiende “${v}” (use Sí o No)`; else if (b !== undefined) fila[k] = b; }
           else if (k === "imagen_url") { const u = String(v).trim(); if (u && !/^https:\/\/\S+$/.test(u)) error = "La foto debe ser un enlace que empiece con https://"; else if (u) fila.imagen_url = u; }
@@ -7617,7 +8038,9 @@
   $("#btnHacerImport").addEventListener("click", async () => {
     const b = $("#btnHacerImport"), msg = $("#impMsg");
     const conExist = !$("#impExistencias") || $("#impExistencias").checked;
-    const filas = importacion.filter((x) => !x.error).map(({ fila: { _auto, vendido, ...f } }) => { if (!conExist) delete f.existencia; return f; });
+    const filas = importacion.filter((x) => !x.error).map(({ fila: { _auto, vendido, costo, ...f } }) => { if (!conExist) delete f.existencia; return f; });
+    // v31: los costos van aparte (vacío = no se toca)
+    const costos = importacion.filter((x) => !x.error && x.fila.costo !== undefined).map((x) => ({ codigo: x.fila.codigo || null, nombre: x.fila.nombre, costo: x.fila.costo }));
     const vendidos = importacion.filter((x) => !x.error && x.fila.codigo && x.fila.vendido !== undefined)
       .map((x) => ({ codigo: x.fila.codigo, vendido: x.fila.vendido }));
     if (!filas.length) return;
@@ -7639,8 +8062,19 @@
         const { error } = await db.rpc("anotar_vendido", { p_filas: vendidos.slice(i, i + 5000) });
         if (error) { vendOk = false; break; }
       }
+      let costoTxt = "";
+      if (costos.length) {
+        let cambiados = 0, fallo = null;
+        for (let i = 0; i < costos.length; i += 5000) {
+          msg.textContent = "Poniendo los costos…";
+          const { data, error } = await db.rpc("poner_costos", { p_filas: costos.slice(i, i + 5000) });
+          if (error) { fallo = error; break; }
+          cambiados += data.cambiados;
+        }
+        costoTxt = fallo ? ` Los costos no se pudieron poner: ${errTxt(fallo)}.` : ` Costos cambiados: ${cambiados}.`;
+      }
       msg.className = tot.errores.length ? "msg msg--error" : "msg";
-      msg.textContent = `Listo: ${tot.insertados} nuevos, ${tot.actualizados} actualizados${tot.categorias_nuevas ? `, ${tot.categorias_nuevas} categorías nuevas` : ""}.` +
+      msg.textContent = `Listo: ${tot.insertados} nuevos, ${tot.actualizados} actualizados${tot.categorias_nuevas ? `, ${tot.categorias_nuevas} categorías nuevas` : ""}.` + costoTxt +
         (vendidos.length ? (vendOk ? " También quedó anotado lo que más se vende (Productos → Fotos)." : " No se pudo anotar lo más vendido; vuelva a importar el archivo.") : "") +
         (tot.errores.length ? ` No se pudieron importar: ${tot.errores.slice(0, 5).map((x) => `fila ${x.fila} (${x.error})`).join("; ")}${tot.errores.length > 5 ? "…" : ""}` : "");
       await cargarCategorias();
