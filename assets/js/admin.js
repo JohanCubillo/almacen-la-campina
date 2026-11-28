@@ -3455,7 +3455,17 @@
       detalle.set(String(h.nombre).trim(), h.filas.slice(1).map((f) => ({ fecha: String(f.celdas[0] ?? "").trim(), doc: String(f.celdas[1] ?? "").trim(), saldo: Number(f.celdas[c.indexOf("saldo")]) || 0 })));
     }
     if (!detalle.size) return null;
-    const isoDe = (t) => /^\d{8}$/.test(t) ? `${t.slice(0, 4)}-${t.slice(4, 6)}-${t.slice(6, 8)}` : leerFecha(t) || null;
+    // Moriah escribe las fechas como día-mes-año pegado: 08052026 = 8 de mayo de 2026 (a veces sin el 0 del principio)
+    const isoDe = (t) => {
+      t = String(t ?? "").trim();
+      if (/^\d{7,8}$/.test(t)) {
+        const s = t.padStart(8, "0"), d = +s.slice(0, 2), m = +s.slice(2, 4), y = +s.slice(4);
+        if (d >= 1 && d <= 31 && m >= 1 && m <= 12 && y >= 2000 && y <= 2100) return `${s.slice(4)}-${s.slice(2, 4)}-${s.slice(0, 2)}`;
+        if (+s.slice(0, 4) >= 2000 && +s.slice(4, 6) >= 1 && +s.slice(4, 6) <= 12) return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;   // año-mes-día
+        return null;
+      }
+      return leerFecha(t) || null;
+    };
     const out = { filas: [], clientes: 0, conSaldo: 0, sinCedula: 0, difieren: 0 };
     for (const f of hojas[0].filas.slice(1)) {
       const v = (i) => (i < 0 ? "" : String(f.celdas[i] ?? "").trim());
