@@ -3,4 +3,4 @@ Disallow: /admin.html
 Disallow: /pedido.html
 Allow: /
 
-Sitemap: https://johancubillo.github.io/almacen-la-campina/sitemap.xml
+Sitemap: https://xn--lacampiacr-z9a.com/sitemap.xml
