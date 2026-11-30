@@ -121,6 +121,9 @@
   let V29 = false;         // facturas por correo al cliente (v29_correos.sql)
   let V30 = false;         // respaldo automático en Google Drive (v30_respaldo_nube.sql)
   let V31 = false;         // proformas, costo en cada venta y reporte de ganancia (v31_proformas_ganancia.sql)
+  let V32 = false;         // PIN al cobrar por empleado (v32_pin_cobro.sql)
+  let MI_PIN = null;       // { pide, sal, hash } de quien entró: el PIN se revisa aquí si no hay internet
+  let PINES = {};          // administrador: user_id → { pide, tiene }
   let V25 = false;         // factura electrónica de compra (v25_factura_compra.sql)         // precio 2 y descuento por cliente (v24_precios_cliente.sql)         // devoluciones parciales (v23_devoluciones.sql)         // exoneración de IVA en ventas (v22_exoneracion.sql)
   // pestañas y pantallas: sin v17 todos los del panel las ven, como antes
   const soyAdministrador = () => !ACCESO || ACCESO.rol === "administrador";
@@ -428,12 +431,13 @@
       V27 = !!c.v27; COBRO_ADMIN = V27 && !!c.cobro_admin;
       V28 = !!c.v28; DESC_MAX = Number(c.desc_max ?? 15);
       V31 = !!c.v31;
+      V32 = !!c.v32; MI_PIN = c.pin || null;
       FE = c.fe || null;
       if (V13) cargarClientes();
     } else {
       // todas las preguntas a la base salen juntas (antes iban una por una y sumaban segundos)
       const probar = (q) => Promise.resolve(q).then((x) => x, (e) => ({ error: e }));
-      const [r, r9, r10, r11, r12, r13, r14, r15, r16, r18, r19, r21, r22, r23, r24, r25, r27, r28, r29, r30, r31] = await Promise.all([
+      const [r, r9, r10, r11, r12, r13, r14, r15, r16, r18, r19, r21, r22, r23, r24, r25, r27, r28, r29, r30, r31, r32] = await Promise.all([
         probar(db.from("avisos").select("id").limit(1)),
         probar(db.from("productos").select("codigo").limit(1)),
         probar(db.from("fe_emisor").select("*").eq("id", 1).maybeSingle()),
@@ -455,6 +459,7 @@
         probar(db.from("fe_correos").select("id").limit(1)),
         esAdministradorReal() ? probar(db.from("respaldos_nube").select("id,fecha,ok,archivo,bytes,detalle").order("id", { ascending: false }).limit(20)) : { error: true },
         probar(db.from("proformas").select("id").limit(1)),
+        probar(db.rpc("mi_pin")),
         cargarCategorias()
       ]);
       V4 = r.error && U.esErrorRed(r.error) ? !!copia.leer().v4 : !r.error;
@@ -471,6 +476,8 @@
       V30 = !r30.error;
       if (r31.error && U.esErrorRed(r31.error)) V31 = !!copia.leer().v31;
       else { V31 = !r31.error; copia.poner("v31", V31); }
+      if (r32.error && U.esErrorRed(r32.error)) { V32 = !!copia.leer().v32; MI_PIN = copia.leer().pin || null; }
+      else { V32 = !r32.error; MI_PIN = r32.data || null; copia.poner("v32", V32); copia.poner("pin", MI_PIN); }
       if (V30) setTimeout(() => pintarRespaldoNube(r30.data || []), 0);
       if (r28.error && U.esErrorRed(r28.error)) { V28 = !!copia.leer().v28; DESC_MAX = Number(copia.leer().desc_max ?? 15); }
       else { V28 = !r28.error; DESC_MAX = V28 ? Number(r28.data?.descuento_max ?? 15) : 15; copia.poner("v28", V28); copia.poner("desc_max", DESC_MAX); }
@@ -1200,9 +1207,13 @@
 
   // ---------- usuarios del panel (v16 nombres y roles; v17 empleados con permisos) ----------
   async function cargarUsuarios() {
-    const { data, error } = await db.rpc("usuarios_panel");
+    const [{ data, error }, pins] = await Promise.all([
+      db.rpc("usuarios_panel"),
+      V32 && esAdministradorReal() ? db.rpc("pines_panel") : null
+    ]);
     if (error) return;
     USUARIOS = data || [];
+    PINES = Object.fromEntries((pins?.data || []).map((p) => [p.user_id, p]));
     YO = USUARIOS.find((u) => u.soy_yo) || null;
     pintarUsuarios();
     const sel = $("#bitQuien"), antes = sel.value;
@@ -1238,6 +1249,8 @@
           ${esEmp && sintetico ? `<button type="button" class="enlace" data-renombrar-usuario>Cambiar usuario</button>` : ""}
           ${admin && !u.soy_yo && (!esEmp || u.pide_codigo) ? `<button type="button" class="enlace" data-reiniciar-codigo>Reiniciar autenticador</button>` : ""}
           ${esEmp ? `<label class="check"><input type="checkbox" name="activo"${u.activo !== false ? " checked" : ""} /> Activo (puede entrar)</label>` : ""}
+          ${V32 && admin && esEmp ? `<button type="button" class="enlace" data-pin-usuario>${PINES[u.user_id]?.tiene ? "Cambiar PIN" : "Poner PIN"}</button>
+            <label class="check" title="Antes de cobrar o recibir un abono escribe su PIN de 4 números"><input type="checkbox" name="pide_pin"${PINES[u.user_id]?.pide ? " checked" : ""} /> Pide PIN al cobrar</label>` : ""}
         </div>` : ""}
       </li>`;
     }).join("");
@@ -1284,6 +1297,14 @@
       catch (err) { msgUsu(err.message, true); }
       return cargarUsuarios();
     }
+    if (e.target.closest("[data-pin-usuario]")) {
+      const pin = await pinNuevo(quien);
+      if (pin === null) return;
+      const { error } = await db.rpc("poner_pin", { p_user: u.user_id, p_pin: pin, p_pide: null });
+      if (error) msgUsu(errTxt(error), true);
+      else msgUsu(`PIN de ${quien}: ${pin}. Déselo en persona.${PINES[u.user_id]?.pide ? "" : " Marque «Pide PIN al cobrar» para que se lo pida."}`);
+      return cargarUsuarios();
+    }
     if (e.target.closest("[data-renombrar-usuario]")) {
       const nuevo = await pedirTexto(`Nuevo usuario para entrar (${quien}). Minúsculas, sin espacios:`, u.usuario || "");
       if (nuevo === null || nuevo.trim().toLowerCase() === u.usuario) return;
@@ -1328,6 +1349,91 @@
     }
   });
   // contraseña fácil de dictar: palabra + números (el empleado la puede cambiar con el administrador)
+  // v32: PIN de 4 números (el administrador lo escoge o deja el que sale)
+  async function pinNuevo(quien) {
+    const n = crypto.getRandomValues(new Uint32Array(1))[0] % 10000;
+    while (true) {
+      const pin = await pedirTexto(`PIN de 4 números para ${quien}. Se lo pide antes de cobrar o recibir un abono:`, String(n).padStart(4, "0"));
+      if (pin === null) return null;
+      if (/^[0-9]{4}$/.test(pin.trim())) return pin.trim();
+      toast("El PIN son 4 números.", true);
+    }
+  }
+  $("#listaUsuarios").addEventListener("change", async (e) => {
+    const c = e.target.closest("[name=pide_pin]");
+    if (!c) return;
+    const li = c.closest("[data-uid]"), u = USUARIOS.find((x) => x.user_id === li.dataset.uid);
+    const quien = u.nombre || u.usuario || "esta persona";
+    let pin = null;
+    if (c.checked && !PINES[u.user_id]?.tiene) {
+      pin = await pinNuevo(quien);
+      if (pin === null) { c.checked = false; return; }
+    }
+    c.disabled = true;
+    const { error } = await db.rpc("poner_pin", { p_user: u.user_id, p_pin: pin, p_pide: c.checked });
+    c.disabled = false;
+    if (error) { c.checked = !c.checked; return msgUsu(errTxt(error), true); }
+    msgUsu(c.checked ? `A ${quien} se le pide su PIN al cobrar${pin ? `. Su PIN es ${pin}: déselo en persona` : ""}. Lo ve la próxima vez que entre o recargue.` : `A ${quien} ya no se le pide PIN al cobrar.`);
+    cargarUsuarios();
+  });
+
+  // v32: antes de cobrar, el PIN de quien cobra (si el administrador se lo pidió)
+  async function hashPin(pin, sal) {
+    const enc = new TextEncoder(), s = enc.encode(sal);
+    let h = new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(sal + ":" + pin)));
+    const buf = new Uint8Array(32 + s.length);
+    for (let i = 2; i <= 5000; i++) { buf.set(h, 0); buf.set(s, 32); h = new Uint8Array(await crypto.subtle.digest("SHA-256", buf)); }
+    return Array.from(h, (b) => b.toString(16).padStart(2, "0")).join("");
+  }
+  async function revisarPin(pin) {           // true, o el texto del error
+    if (enLinea()) {
+      try {
+        const { data, error } = await conTiempo(db.rpc("verificar_pin", { p_pin: pin }), 8000);
+        if (!error) {
+          if (data?.ok) return true;
+          return data?.bloqueado_hasta ? `Demasiados intentos. Espere hasta las ${fechaCR(data.bloqueado_hasta, { timeStyle: "short" })}.`
+            : `PIN incorrecto. ${data?.quedan === 1 ? "Queda 1 intento" : `Quedan ${data?.quedan} intentos`}.`;
+        }
+        if (!U.esErrorRed(error)) return errTxt(error);
+      } catch { /* sin señal: se revisa aquí */ }
+    }
+    // sin internet: con la copia cifrada de esta compu (5 intentos malos = 5 minutos)
+    const lf = leerLS("lc_pin_fallos", { n: 0, hasta: 0 });
+    if (lf.hasta > Date.now()) return `Demasiados intentos. Espere ${Math.ceil((lf.hasta - Date.now()) / 60000)} min.`;
+    if (!MI_PIN?.sal || !MI_PIN?.hash) return "Sin internet no se puede revisar el PIN en esta compu.";
+    if (await hashPin(pin, MI_PIN.sal) === MI_PIN.hash) { ponerLS("lc_pin_fallos", { n: 0, hasta: 0 }); return true; }
+    const n = lf.n + 1;
+    if (n >= 5) { ponerLS("lc_pin_fallos", { n: 0, hasta: Date.now() + 5 * 60000 }); return "Demasiados intentos. Espere 5 minutos."; }
+    ponerLS("lc_pin_fallos", { n, hasta: 0 });
+    return `PIN incorrecto. ${5 - n === 1 ? "Queda 1 intento" : `Quedan ${5 - n} intentos`}.`;
+  }
+  function pedirPin(que = "cobrar") {
+    if (!V32 || !MI_PIN?.pide) return Promise.resolve(true);
+    return new Promise((res) => {
+      const dl = $("#dlgPin"), f = $("#formPin"), msg = $("#pinMsg"), btn = $("#btnPinSi");
+      f.reset(); msg.textContent = "";
+      $("#pinTxt").textContent = `Para ${que}, escriba su PIN de 4 números.`;
+      btn.textContent = que === "cobrar" ? "Cobrar" : "Seguir";
+      let listo = false;
+      const fin = (ok) => { if (listo) return; listo = true; dl.close(); res(ok); };
+      f.onsubmit = async (e) => {
+        e.preventDefault();
+        const pin = f.pin.value.trim();
+        if (!/^[0-9]{4}$/.test(pin)) { msg.textContent = "El PIN son 4 números."; f.pin.focus(); return; }
+        btn.disabled = true; msg.textContent = "";
+        try {
+          const r = await revisarPin(pin);
+          if (r === true) return fin(true);
+          msg.textContent = r; f.pin.value = ""; f.pin.focus();
+        } finally { btn.disabled = false; }
+      };
+      $("#btnPinNo").onclick = () => fin(false);
+      dl.oncancel = (e) => { e.preventDefault(); fin(false); };
+      dl.showModal();
+      f.pin.focus();
+    });
+  }
+
   function claveNueva() {
     const pal = ["cemento", "martillo", "tornillo", "lamina", "pintura", "varilla", "block", "clavo", "tubo", "cable"];
     const n = crypto.getRandomValues(new Uint32Array(2));
@@ -3404,6 +3510,7 @@
     if (noCobraAqui()) { msg.textContent = "Los abonos los recibe el administrador."; return; }
     if (monto > Number(CLI.saldo) + 0.001) { msg.textContent = `Debe ${fmt(CLI.saldo)}: el abono no puede ser mayor.`; return; }
     if (["sinpe", "transferencia", "cheque"].includes(f.metodo.value) && !ref) { msg.textContent = f.metodo.value === "cheque" ? "Ponga el número del cheque." : "Ponga el número de comprobante."; return; }
+    if (!(await pedirPin("recibir el abono"))) return;   // v32
     const fecha = f.fecha.value ? new Date(f.fecha.value + ":00-06:00").toISOString() : null;
     // con su número de envío: si el internet se cae a medio camino y se manda otra vez, no se repite
     const datos = { cliente_id: CLI.id, monto: String(Math.round(monto * 100) / 100), metodo: f.metodo.value, referencia: ref, fecha, nota: f.nota.value.trim(), verificado: f.verificado.checked,
@@ -6259,6 +6366,7 @@
     const vuelto = d.metodo === "efectivo" && paga > d.monto ? `\nVuelto: ${fmt(paga - d.monto)}` : "";
     if (guardarPrimero) pregunta = `Se guarda la venta y se cobran ${fmt(d.monto)} ${COMO[d.metodo] || ""}.${vuelto}` + (pregunta ? "\n\n" + pregunta : "");
     if (pregunta && !await preguntar(pregunta, { titulo: guardarPrimero ? "¿Cobrar la venta?" : "", si: guardarPrimero ? `Cobrar ${fmt(d.monto)}` : "Sí, seguir", cobrar: guardarPrimero })) return;
+    if (!(await pedirPin("cobrar"))) return;          // v32
     // al guardar la venta el formulario se vuelve a pintar: lo que falta se toma antes
     const archivoSel = f.comprobante.files[0] || null, compId = f.dataset.compId || null, rutaComp = f.dataset.ruta || null;
     if (guardarPrimero && !(await guardarVenta())) return;

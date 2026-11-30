@@ -37,6 +37,7 @@ En línea: https://johancubillo.github.io/almacen-la-campina/
 18f. *(Cuando tenga dominio propio)* **SQL Editor → New query** → pegar `supabase/v29_correos.sql` → **Run**, y seguir **CORREO.md**: las facturas le llegan al cliente por correo (PDF + XML) y el panel avisa si se llega al límite de correos del mes.
 18g. **SQL Editor → New query** → pegar `supabase/v30_respaldo_nube.sql` → **Run**, y seguir **RESPALDO.md**: respaldo automático de la base de datos en Google Drive cada noche (el panel avisa si falla).
 18h. **SQL Editor → New query** → pegar `supabase/v31_proformas_ganancia.sql` → **Run** (después de v28). **Proformas**, el costo en cada venta y **Reportes → Ganancia** (ver *Proformas* y *Ganancia*). Si algún día vuelve a correr v17, v24 o v28, corra otra vez v31 al final.
+18i. **SQL Editor → New query** → pegar `supabase/v32_pin_cobro.sql` → **Run** (después de v27). **PIN al cobrar** por empleado (ver *PIN al cobrar*).
 19. *(Cuando se vaya a facturar desde el panel)* **SQL Editor → New query** → pegar `supabase/v10_facturacion.sql` → **Run**, y seguir **FACTURACION.md** (función `facturar` y secretos de Hacienda).
 20. **Authentication → Users → Add user** (correo + contraseña de 12+ caracteres, *Auto Confirm*).
 21. Registrar al administrador (el dueño):
@@ -120,6 +121,14 @@ Para que la caja (por ejemplo Tomás) arme las ventas y solo el administrador (p
 - Quien tiene permiso de **Cambiar precios** baja hasta ese porcentaje; más abajo, la base de datos no lo deja. Quien no tiene ese permiso no ve el lápiz (como antes, no baja precios). El **administrador** puede bajar más, pero el panel le pregunta *"¿Seguro que es ese precio?"*. También pregunta si el precio nuevo es más del doble del normal.
 - En la misma ventanita: **Cambiar también el precio del producto** lo cambia en el catálogo y en la tienda (queda en *Movimientos* de precios).
 - Renglones libres y productos "a consultar" (sin precio) se escriben directo, como siempre.
+
+## PIN al cobrar (v32)
+
+- En **Datos del negocio → Usuarios del panel**, a cada empleado: **Poner PIN** (4 números; el panel sugiere uno) y la casilla **Pide PIN al cobrar**. Se le pide a unos y a otros no.
+- Desde ahí, antes de registrar un pago o recibir un abono, el panel le pide su PIN. Así nadie cobra con la sesión abierta de otro.
+- Con internet lo revisa la base: sin el PIN de los últimos 3 minutos no acepta el pago, aunque se salten el panel. 5 intentos malos = 5 minutos bloqueado.
+- Sin internet lo revisa el panel con una copia cifrada guardada en esa compu; el pago queda marcado *Cobrado sin internet* con el nombre de quien cobró.
+- El PIN se guarda cifrado: nadie lo puede ver. Si se olvida, **Cambiar PIN**. El empleado lo ve la próxima vez que entre o recargue.
 
 ## Proformas (v31)
 
