@@ -1656,6 +1656,19 @@
     </form>
   </dialog>
 
+  <dialog id="dlgPin" class="dlg dlg--pregunta" aria-labelledby="pinTit">
+    <form class="pregunta" id="formPin" novalidate>
+      <h2 id="pinTit" class="pregunta__tit">Ponga su PIN</h2>
+      <p class="pregunta__txt" id="pinTxt">Para cobrar, escriba su PIN de 4 números.</p>
+      <label class="pregunta__campo">PIN<input id="pinCampo" name="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" /></label>
+      <p class="msg msg--error" id="pinMsg" role="alert"></p>
+      <div class="pregunta__btns">
+        <button type="submit" class="btn btn--negro" id="btnPinSi">Cobrar</button>
+        <button type="button" class="btn btn--linea" id="btnPinNo">Cancelar</button>
+      </div>
+    </form>
+  </dialog>
+
   <div class="aviso-toast" id="toast" role="status" aria-live="polite" hidden></div>
 
   <div id="recibo" class="recibo"></div>
