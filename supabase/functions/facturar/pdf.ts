@@ -5,7 +5,16 @@
 //  Se arma con los datos que ya se guardaron del comprobante (fe_documentos.datos).
 // =====================================================================
 
+import { LOGO_ALTO, LOGO_ANCHO, LOGO_JPG_B64 } from "./logo.ts";
+
 type Dic = Record<string, unknown>;
+
+// el logo como bytes (cada carácter = un byte, igual que el resto del archivo)
+let logoBytes: string | null | undefined;
+function logo(): string | null {
+  if (logoBytes === undefined) { try { logoBytes = atob(LOGO_JPG_B64); } catch { logoBytes = null; } }
+  return logoBytes;
+}
 
 // anchos de Helvetica (1/1000 de punto) para los caracteres 32–126; lo demás ≈ 556
 const ANCHOS = [278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556,
@@ -92,9 +101,11 @@ export function pdfComprobante(op: { tipo: string; datos: Dic; ambiente: string;
 
   nueva();
 
-  // ---------- encabezado: quién emite y qué documento es ----------
+  // ---------- encabezado: logo, quién emite y qué documento es ----------
+  const conLogo = !!logo(), TL = 54, XE = conLogo ? M + TL + 10 : M;     // el texto del emisor va a la derecha del logo
+  if (conLogo) ops.push(`q ${TL} 0 0 ${TL} ${M} ${(y - TL + 8).toFixed(2)} cm /Im1 Do Q`);
   const nombreCom = String(em.nombreComercial || em.nombre || "");
-  texto(nombreCom, M, y - 4, 15, true);
+  texto(recortar(a1252(nombreCom), 300 - (XE - M), 15, true), XE, y - 4, 15, true);
   const ident = em.identificacion as Dic | undefined;
   const ub = em.ubicacion as Dic | undefined, tel = em.telefono as Dic | undefined;
   const datosEm = [
@@ -104,7 +115,8 @@ export function pdfComprobante(op: { tipo: string; datos: Dic; ambiente: string;
     [tel?.numTelefono ? `Tel. ${tel.numTelefono}` : "", em.correoElectronico ? String(em.correoElectronico) : ""].filter(Boolean).join(" · "),
   ].filter(Boolean);
   let yy = y - 20;
-  for (const t of datosEm) { texto(recortar(a1252(t), 300, 9), M, yy, 9); yy -= 12; }
+  for (const t of datosEm) { texto(recortar(a1252(t), 300 - (XE - M), 9), XE, yy, 9); yy -= 12; }
+  if (conLogo) yy = Math.min(yy, y - TL);
 
   texto(TIPOS[op.tipo] || "COMPROBANTE ELECTRÓNICO", AN - M, y - 4, 12, true, "d");
   texto(`N.º ${d.numeroConsecutivo || ""}`, AN - M, y - 20, 10, true, "d");
@@ -203,16 +215,18 @@ export function pdfComprobante(op: { tipo: string; datos: Dic; ambiente: string;
 function armarPdf(contenidos: string[], an: number, al: number): Uint8Array {
   const objs: string[] = [];
   const n = contenidos.length;
-  // 1 catálogo, 2 páginas, 3 Helvetica, 4 Helvetica-Bold, después página + contenido por cada hoja
+  // 1 catálogo, 2 páginas, 3 Helvetica, 4 Helvetica-Bold, después página + contenido por cada hoja, y al final el logo
   const kids = contenidos.map((_, i) => `${5 + i * 2} 0 R`).join(" ");
+  const img = logo(), nImg = 5 + n * 2;
   objs.push("<< /Type /Catalog /Pages 2 0 R >>");
   objs.push(`<< /Type /Pages /Kids [${kids}] /Count ${n} >>`);
   objs.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
   objs.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
   contenidos.forEach((c, i) => {
-    objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${an} ${al}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${6 + i * 2} 0 R >>`);
+    objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${an} ${al}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>${img ? ` /XObject << /Im1 ${nImg} 0 R >>` : ""} >> /Contents ${6 + i * 2} 0 R >>`);
     objs.push(`<< /Length ${c.length} >>\nstream\n${c}\nendstream`);
   });
+  if (img) objs.push(`<< /Type /XObject /Subtype /Image /Width ${LOGO_ANCHO} /Height ${LOGO_ALTO} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${img.length} >>\nstream\n${img}\nendstream`);
   let out = "%PDF-1.4\n%\xe2\xe3\xcf\xd3\n";
   const pos: number[] = [];
   objs.forEach((o, i) => { pos.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
