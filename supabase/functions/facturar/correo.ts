@@ -7,6 +7,7 @@
 //   RESEND_API_KEY     la llave de Resend (re_…)
 //   CORREO_REMITENTE   Almacén La Campiña <facturas@su-dominio.cr>   (el dominio verificado en Resend)
 //   (opcional) CORREO_RESPONDER  a dónde le llegan las respuestas del cliente (ej. el Gmail del almacén)
+//   (opcional) CORREO_LOGO_URL   imagen del logo en el correo (por defecto la de la página; "no" = sin logo)
 //   (opcional) CORREO_LIMITE_MES (3000) y CORREO_LIMITE_DIA (100): los del plan de Resend
 //  Sin RESEND_API_KEY o CORREO_REMITENTE no se manda nada y todo sigue igual.
 // =====================================================================
@@ -70,7 +71,12 @@ export async function enviarCorreo(db: SupabaseClient, docId: number, op: { forz
   const prueba = doc.ambiente !== "produccion";
   const asunto = `${prueba ? "[PRUEBAS] " : ""}${nombre.charAt(0).toUpperCase() + nombre.slice(1)} N.º ${doc.consecutivo} · ${negocio}`;
   const total = colones(doc.total).replace("¢", "₡");
+  // logo: la imagen publicada en la página del almacén (CORREO_LOGO_URL para cambiarla; "no" para quitarla)
+  const logoUrl = env("CORREO_LOGO_URL") || "https://xn--lacampiacr-z9a.com/assets/img/marca.png";
   const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;color:#1d1d1b;max-width:560px">
+    ${logoUrl !== "no" ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 14px"><tr>
+      <td style="padding-right:12px"><img src="${esc(logoUrl)}" width="56" height="56" alt="${esc(negocio)}" style="display:block;border:0"></td>
+      <td style="font-size:18px;font-weight:bold;color:#1d1d1b">${esc(negocio)}</td></tr></table>` : ""}
     <p>Hola${rc.nombre ? ", " + esc(rc.nombre) : ""}:</p>
     <p>Le enviamos su <b>${esc(nombre)}</b> N.º <b>${esc(doc.consecutivo)}</b> por <b>${esc(total)}</b>, aceptada por el Ministerio de Hacienda.</p>
     <p>Van adjuntos el PDF, el XML del comprobante y la respuesta de Hacienda. Guárdelos: el XML es el que vale ante Hacienda.</p>
