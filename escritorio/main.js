@@ -2,10 +2,12 @@
 // Abre el panel publicado en GitHub Pages en su propia ventana. Así:
 //  - se actualiza solo cada vez que se publica el panel (no hay que reinstalar);
 //  - imprime los recibos directo a la impresora, sin la ventana de imprimir;
-//  - sigue abriendo sin internet (el panel guarda su copia en la compu).
+//  - sigue abriendo sin internet (el panel guarda su copia en la compu);
+//  - si el administrador lo marca, guarda la copia local (compu servidor): ver copia.js.
 const { app, BrowserWindow, Menu, ipcMain, shell, session, dialog } = require("electron");
 const path = require("path");
 const fs = require("fs");
+const copia = require("./copia");
 
 // El panel se abre directo en el dominio propio (lacampiñacr.com). Antes se abría en github.io y GitHub
 // lo redirigía; sin internet esa dirección no tiene copia guardada y el programa no abría.
@@ -88,6 +90,12 @@ function arrancar() {
 
   armarMenu();
   ventana.loadURL(PANEL);
+
+  // compu servidor: copia local de comprobantes, base y fotos (si está marcada)
+  copia.iniciar({
+    conf, guardar: guardarConf,
+    avisar: () => { try { ventana?.webContents.send("lc:copia-cambio", copia.estado()); } catch { /* ventana cerrada */ } }
+  });
 }
 
 // ---------- imprimir ----------
@@ -104,6 +112,38 @@ ipcMain.handle("lc:imprimir", (e) => {
   });
 });
 ipcMain.handle("lc:info", () => ({ version: app.getVersion(), impresora: conf.impresora || "", silencioso: !!conf.silencioso }));
+
+// ---------- compu servidor (copia local) ----------
+// La carpeta la escoge la persona en la ventana de Windows (el panel no puede mandar una ruta cualquiera).
+let carpetaEscogida = null;
+const soloPanel = (e) => { if (!esDelPanel(e.senderFrame?.url)) throw new Error("No permitido."); };
+ipcMain.handle("lc:copia-estado", (e) => { soloPanel(e); return copia.estado(); });
+ipcMain.handle("lc:copia-escoger", async (e) => {
+  soloPanel(e);
+  const r = await dialog.showOpenDialog(ventana, {
+    title: "Carpeta para la copia local de La Campiña",
+    defaultPath: conf.copia?.carpeta || path.join(app.getPath("documents"), "La Campiña"),
+    properties: ["openDirectory", "createDirectory", "promptToCreate"]
+  });
+  if (r.canceled || !r.filePaths[0]) return null;
+  carpetaEscogida = r.filePaths[0];
+  return carpetaEscogida;
+});
+ipcMain.handle("lc:copia-activar", (e, d) => {
+  soloPanel(e);
+  if (!carpetaEscogida) throw new Error("Primero escoja la carpeta.");
+  const r = copia.activar({ carpeta: carpetaEscogida, llave: d?.llave, url: d?.url, nombre: d?.nombre, id: d?.id });
+  carpetaEscogida = null;
+  return r;
+});
+ipcMain.handle("lc:copia-desactivar", (e) => { soloPanel(e); return copia.desactivar(); });
+ipcMain.handle("lc:copia-ahora", (e) => { soloPanel(e); return copia.sincronizar({ forzarCompleta: true }); });
+ipcMain.handle("lc:copia-abrir", async (e) => {
+  soloPanel(e);
+  const c = conf.copia?.carpeta;
+  if (!c) return false;
+  return (await shell.openPath(c)) === "";
+});
 
 async function armarMenu() {
   let impresoras = [];

@@ -10,6 +10,7 @@ Respaldos La Campina/
 
 - **No depende de ninguna compu del almacén**: funciona aunque todo esté apagado.
 - **No incluye las fotos** (comprobantes SINPE y productos): solo la base de datos. Pesa pocos MB.
+- Además de esto, una **compu servidor** del almacén puede guardar su propia copia (comprobantes, base y fotos): ver *Compu servidor (copia local)* en el README.
 - La copia **no queda en GitHub** (el repositorio es público): solo va a Drive.
 - El panel del administrador muestra en **Datos del negocio → Respaldo** cuándo fue el último, y pone un **aviso rojo arriba** si falló o si hace más de un día y medio que no se hace. GitHub también le manda un correo al dueño del repositorio cuando falla.
 
