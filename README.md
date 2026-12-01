@@ -38,6 +38,8 @@ En línea: https://johancubillo.github.io/almacen-la-campina/
 18g. **SQL Editor → New query** → pegar `supabase/v30_respaldo_nube.sql` → **Run**, y seguir **RESPALDO.md**: respaldo automático de la base de datos en Google Drive cada noche (el panel avisa si falla).
 18h. **SQL Editor → New query** → pegar `supabase/v31_proformas_ganancia.sql` → **Run** (después de v28). **Proformas**, el costo en cada venta y **Reportes → Ganancia** (ver *Proformas* y *Ganancia*). Si algún día vuelve a correr v17, v24 o v28, corra otra vez v31 al final.
 18i. **SQL Editor → New query** → pegar `supabase/v32_pin_cobro.sql` → **Run** (después de v27). **PIN al cobrar** por empleado (ver *PIN al cobrar*).
+18j. **SQL Editor → New query** → pegar `supabase/v33_pin_arreglo.sql` → **Run** (después de v32). El PIN ya no se salta con la nota "Registrado sin internet"; todo pago sin PIN queda marcado *Cobrado sin internet*.
+18k. **SQL Editor → New query** → pegar `supabase/v34_pedidos_web_inventario.sql` → **Run** (después de v33). Los pedidos de la página no bajan la existencia hasta que alguien del almacén los abre en el panel (evita que pedidos falsos dejen la tienda agotada).
 19. *(Cuando se vaya a facturar desde el panel)* **SQL Editor → New query** → pegar `supabase/v10_facturacion.sql` → **Run**, y seguir **FACTURACION.md** (función `facturar` y secretos de Hacienda).
 20. **Authentication → Users → Add user** (correo + contraseña de 12+ caracteres, *Auto Confirm*).
 21. Registrar al administrador (el dueño):
