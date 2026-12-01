@@ -74,14 +74,25 @@ GitHub → **Actions** → **Respaldo diario** → **Run workflow**. En 2 o 3 mi
 
 ## Cómo volver a cargar un respaldo (si algún día hace falta)
 
-Esto lo hace alguien con conocimientos técnicos. El archivo trae:
+**Desde GitHub (recomendado):** **Actions → Restaurar respaldo → Run workflow**.
+- *Nombre del respaldo*: vacío para el más reciente, o el nombre exacto que sale en Drive (por ejemplo `la-campina_2026-12-01_1340.tar.gz`; sirve también uno de `mensuales`).
+- *Confirmar*: escribir **BORRAR Y RESTAURAR**.
 
-- `almacen.dump`: todo lo del almacén (formato de `pg_dump`).
-- `usuarios.dump`: las cuentas del panel (si Supabase dejó copiarlas).
-- `LEAME.txt`.
+Qué hace, en orden:
+1. Baja el respaldo de Drive (y lo descifra con `RESPALDO_CLAVE` si está cifrado).
+2. Saca una copia de **cómo está la base en ese momento** y la sube a `Respaldos La Campina/antes-de-restaurar/`. Si esa copia no se puede guardar, **no borra nada**.
+3. **Borra todo lo del almacén** en la base y carga el respaldo **con sus permisos**.
+4. Vuelve a poner los buckets de archivos, sus reglas y el tiempo real.
+5. **Compara la huella** del respaldo con la base restaurada (cantidad y contenido de cada tabla, permisos, reglas, disparadores y archivos). Si algo no quedó igual, sale en rojo y dice qué.
 
-1. Si está cifrado: `gpg -d la-campina_….tar.gz.gpg > respaldo.tar.gz` (pide la frase).
-2. Descomprimir: `tar -xzf respaldo.tar.gz`.
-3. En un proyecto de Supabase nuevo (o el mismo, vacío): primero crear los usuarios o cargar `usuarios.dump`, y después
-   `pg_restore --no-owner --no-privileges -d "<SUPABASE_DB_URL del proyecto>" almacen.dump`.
-4. Volver a publicar las funciones (`facturar`, `usuarios`) y poner sus secretos.
+Mientras corre (uno o dos minutos) el panel y la tienda no funcionan. Lo que se hizo entre el respaldo y la restauración se pierde (queda en la copia de *antes-de-restaurar*).
+
+**No toca:** las cuentas del panel ni sus autenticadores, las fotos y comprobantes (están en los archivos de Supabase, no en la base), las funciones `facturar` y `usuarios` ni sus secretos.
+
+**Solo sirven los respaldos desde el 1 de diciembre de 2026.** Los de antes no guardaban los permisos: cargados en un proyecto de Supabase quedarían con todo abierto (funciones internas y tablas que cualquiera podría usar). El workflow los rechaza.
+
+**En un proyecto de Supabase nuevo** (si se perdió el proyecto entero), alguien técnico:
+1. Crea el proyecto, activa la extensión `pg_net`, crea los buckets `productos` (público) y `comprobantes` (privado) y carga `usuarios.dump` (las cuentas) con `pg_restore --data-only`.
+2. Corre `herramientas/respaldo/restaurar.sh "<SUPABASE_DB_URL del proyecto nuevo>" <carpeta del respaldo descomprimido>`.
+3. Vuelve a publicar las funciones (`facturar`, `usuarios`) y pone sus secretos; cada quien vuelve a escanear el código del autenticador.
+4. Cambia `assets/js/config.js` (Project URL y Publishable key) y el secreto `SUPABASE_DB_URL` de GitHub.
