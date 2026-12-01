@@ -6214,14 +6214,14 @@
 
   // cobrar: se elige la forma de pago con botones grandes y solo se pide lo que hace falta
   const AUTO_VERIF = ["efectivo", "tarjeta"];          // la plata está en la mano: queda verificado solo
-  const CON_REF = ["sinpe", "transferencia", "cheque", "anterior"];
-  const ETQ_CHIP = { efectivo: "Efectivo", sinpe: "SINPE", tarjeta: "Tarjeta", transferencia: "Transferencia", cheque: "Cheque", anterior: "Abonado en Moriah" };
+  const CON_REF = ["sinpe", "transferencia", "cheque"];
+  const ETQ_CHIP = { efectivo: "Efectivo", sinpe: "SINPE", tarjeta: "Tarjeta", transferencia: "Transferencia", cheque: "Cheque" };
   function chipsCobro() {
     const f = $("#formPago"), box = $("#cobroMetodos");
-    const ops = [...f.metodo.options].map((o) => o.value).filter((v) => !["cheque", "anterior"].includes(v));
+    const ops = [...f.metodo.options].map((o) => o.value).filter((v) => v !== "cheque");
     if (box.dataset.ops === ops.join()) return;
     box.dataset.ops = ops.join();
-    box.innerHTML = ops.map((v) => `<button type="button" role="radio" class="cobro__chip${v === "anterior" ? " cobro__chip--sec" : ""}" data-metodo="${v}">${ETQ_CHIP[v] || v}</button>`).join("");
+    box.innerHTML = ops.map((v) => `<button type="button" role="radio" class="cobro__chip" data-metodo="${v}">${ETQ_CHIP[v] || v}</button>`).join("");
   }
   // cuánto falta y qué botón de guardar se ve; se llama cada vez que cambian los productos
   function refrescarCobro(total) {
@@ -6280,20 +6280,19 @@
   }
   function pintarFormaPago() {
     chipsCobro();
-    const f = $("#formPago"), m = f.metodo.value, ant = m === "anterior";
+    const f = $("#formPago"), m = f.metodo.value;
     $$("#cobroMetodos .cobro__chip").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.metodo === m)));
     $("#cobroPagaLbl").hidden = m !== "efectivo";
     $("#cobroRefLbl").hidden = !CON_REF.includes(m);
-    $("#pagoRefTxt").textContent = m === "cheque" ? "N.º del cheque" : ant ? "N.º de recibo de Moriah (opcional)" : "N.º de comprobante";
-    $("#cobroVerLbl").hidden = AUTO_VERIF.includes(m) || ant;
+    $("#pagoRefTxt").textContent = m === "cheque" ? "N.º del cheque" : "N.º de comprobante";
+    $("#cobroVerLbl").hidden = AUTO_VERIF.includes(m);
     $("#pagoVerTxt").textContent = m === "cheque" ? "El banco ya pagó el cheque" : "Ya lo vi en el banco";
-    $("#pagoAyuda").textContent = ant ? "Lo que ya había pagado en Moriah. Rebaja lo que debe, pero no entra en la caja."
-      : m === "cheque" ? "Sin marcar, queda “por verificar” hasta que el banco lo pague."
+    $("#pagoAyuda").textContent = m === "cheque" ? "Sin marcar, queda “por verificar” hasta que el banco lo pague."
       : CON_REF.includes(m) ? "Si todavía no lo ve en el banco, déjelo sin marcar: queda “por verificar”." : "";
-    f.verificado.disabled = ant;
-    if (ant || AUTO_VERIF.includes(m)) f.verificado.checked = true;
+    f.verificado.disabled = false;
+    if (AUTO_VERIF.includes(m)) f.verificado.checked = true;
     else if (f.verificado.dataset.auto) f.verificado.checked = false;
-    f.verificado.dataset.auto = (ant || AUTO_VERIF.includes(m)) ? "1" : "";
+    f.verificado.dataset.auto = AUTO_VERIF.includes(m) ? "1" : "";
     pintarVuelto();
   }
   $("#cobroMetodos").addEventListener("click", (e) => {
@@ -6349,7 +6348,6 @@
     if (!(d.monto > 0)) { msg.textContent = "Escriba el monto del pago."; return; }
     if (d.metodo === "cheque" && !d.referencia) { msg.textContent = "Ponga el número del cheque: así no se registra dos veces."; f.referencia.focus(); return; }
     if (["sinpe", "transferencia"].includes(d.metodo) && !d.referencia) { msg.textContent = "Para SINPE o transferencia, el número de comprobante es obligatorio: así se evita usar el mismo comprobante dos veces."; f.referencia.focus(); return; }
-    if (d.metodo === "anterior") d.verificado = true;
     if (d.referencia && !/^[0-9A-Za-z-]{4,40}$/.test(d.referencia)) { msg.textContent = "El comprobante solo lleva números, letras o guiones."; return; }
     if (d.telefono_origen && !/^[0-9 +()-]{8,20}$/.test(d.telefono_origen)) { msg.textContent = "Revise el teléfono que pagó."; return; }
     if (!d.fecha) { msg.textContent = "Indique la fecha del pago."; return; }
@@ -6357,9 +6355,8 @@
     if (d.monto > saldo + 0.001 && !await preguntar(`El monto (${fmt(d.monto)}) es mayor que lo que falta (${fmt(Math.max(0, saldo))}). ¿Cobrar igual?`)) return;
     // una sola pregunta: si la venta no está guardada, se guarda junto con el cobro
     const guardarPrimero = !V.pedido || V.dirty;
-    const COMO = { efectivo: "en efectivo", tarjeta: "con tarjeta", sinpe: "por SINPE", transferencia: "por transferencia", cheque: "con cheque", anterior: "como abonado en Moriah" };
-    let pregunta = d.metodo === "anterior" ? `¿Anotar ${fmt(d.monto)} como abonado en Moriah? Rebaja lo que debe esta venta, pero no entra en la caja de hoy.`
-      : d.verificado && !AUTO_VERIF.includes(d.metodo) ? (d.metodo === "cheque" ? `¿Confirma que el banco ya pagó el cheque ${d.referencia} por ${fmt(d.monto)}?`
+    const COMO = { efectivo: "en efectivo", tarjeta: "con tarjeta", sinpe: "por SINPE", transferencia: "por transferencia", cheque: "con cheque" };
+    let pregunta = d.verificado && !AUTO_VERIF.includes(d.metodo) ? (d.metodo === "cheque" ? `¿Confirma que el banco ya pagó el cheque ${d.referencia} por ${fmt(d.monto)}?`
         : `¿Confirma que ve ${fmt(d.monto)} con el comprobante ${d.referencia || "(sin número)"} en la app del banco?`)
       : null;
     const paga = Number($("#cobroPaga").value) || 0;
@@ -7584,7 +7581,7 @@
       pagos: { efectivo: 0, sinpe: 0, sinpe_sin_verificar: 0, tarjeta: 0, transferencia: 0, cheque: 0, cheques: 0, abonos_credito: 0, cantidad: 0, total: 0 },
       entradas: 0, salidas: 0, movimientos: [], efectivo_esperado: fondo });
     const sumarPago = (g, fecha) => {
-      if (!turno || !res || new Date(fecha) < new Date(turno.abierta_at) || g.metodo === "anterior") return;
+      if (!turno || !res || new Date(fecha) < new Date(turno.abierta_at)) return;
       const m = Number(g.monto) || 0, k = g.metodo, p = res.pagos;
       p[k] = Number(p[k] || 0) + m; p.total = Number(p.total || 0) + m; p.cantidad = Number(p.cantidad || 0) + 1;
       if (k === "sinpe" && !g.verificado) p.sinpe_sin_verificar = Number(p.sinpe_sin_verificar || 0) + m;
