@@ -9,6 +9,13 @@ const path = require("path");
 const fs = require("fs");
 const copia = require("./copia");
 
+// El agente de usuario trae el nombre del programa ("La Campiña") y Supabase guarda ese texto
+// al iniciar sesión: la "ñ" llegaba en Latin-1 y el login fallaba con error 500.
+// Se deja solo ASCII.
+app.userAgentFallback = app.userAgentFallback
+  .normalize("NFD").replace(/[̀-ͯ]/g, "")
+  .replace(/[^\x20-\x7e]/g, "");
+
 // El panel se abre directo en el dominio propio (lacampiñacr.com). Antes se abría en github.io y GitHub
 // lo redirigía; sin internet esa dirección no tiene copia guardada y el programa no abría.
 const PANEL = process.env.LA_CAMPINA_URL || "https://xn--lacampiacr-z9a.com/admin.html";
