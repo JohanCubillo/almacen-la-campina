@@ -40,6 +40,7 @@ En línea: https://johancubillo.github.io/almacen-la-campina/
 18i. **SQL Editor → New query** → pegar `supabase/v32_pin_cobro.sql` → **Run** (después de v27). **PIN al cobrar** por empleado (ver *PIN al cobrar*).
 18j. **SQL Editor → New query** → pegar `supabase/v33_pin_arreglo.sql` → **Run** (después de v32). El PIN ya no se salta con la nota "Registrado sin internet"; todo pago sin PIN queda marcado *Cobrado sin internet*.
 18k. **SQL Editor → New query** → pegar `supabase/v34_pedidos_web_inventario.sql` → **Run** (después de v33). Los pedidos de la página no bajan la existencia hasta que alguien del almacén los abre en el panel (evita que pedidos falsos dejen la tienda agotada).
+18l. **SQL Editor → New query** → pegar `supabase/v35_importar_iva.sql` → **Run** (después de v34). *Importar de Excel* toma el **IVA** de cada producto del inventario de Moriah (antes todo quedaba al 13 %) y pasa el **costo** de Moriah (sin IVA) a costo con IVA. Los que en Moriah vienen con IVA 0 no se cambian: revíselos con el contador.
 19. *(Cuando se vaya a facturar desde el panel)* **SQL Editor → New query** → pegar `supabase/v10_facturacion.sql` → **Run**, y seguir **FACTURACION.md** (función `facturar` y secretos de Hacienda).
 20. **Authentication → Users → Add user** (correo + contraseña de 12+ caracteres, *Auto Confirm*).
 21. Registrar al administrador (el dueño):

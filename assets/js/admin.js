@@ -8088,6 +8088,8 @@
       }
       // lo vendido de cada producto (columna "Monto V" de Moriah), para ordenar las fotos que faltan
       const iVend = iMoriah >= 0 && V15 ? cab.indexOf("monto v") : -1;
+      // el IVA de cada producto (columna "IVA" de Moriah: 0.13, 0.01, 0.02…) → código de tarifa de Hacienda
+      const iIva = iMoriah >= 0 && V10 ? cab.indexOf("iva") : -1;
       const porCodigo = new Set(productos.filter((p) => p.codigo).map((p) => String(p.codigo)));
       const porNombre = new Set(productos.filter((p) => !p.codigo).map((p) => norm(p.nombre)));
       const vistos = new Set();
@@ -8111,6 +8113,19 @@
         if (iVend >= 0 && fila.codigo) {
           const raw = f.celdas[iVend], n = typeof raw === "number" ? raw : Number(String(raw ?? "").replace(/[\s,₡]/g, ""));
           if (Number.isFinite(n) && n >= 0 && n < 1e12) fila.vendido = Math.round(n * 100) / 100;
+        }
+        if (iIva >= 0) {
+          const raw = f.celdas[iIva], s = String(raw ?? "").replace(/[%\s]/g, "").replace(",", ".");
+          const n = typeof raw === "number" ? raw : Number(s);
+          if (s !== "" && Number.isFinite(n)) {
+            const pct = Math.round((n > 0 && n < 1 ? n * 100 : n) * 100) / 100;      // 0.13 o 13 → 13
+            const cod = { 13: "08", 8: "07", 4: "04", 2: "03", 1: "02", 0.5: "09" }[pct];
+            if (cod) fila.iva_codigo = cod;
+            else if (pct === 0) fila._iva0 = true;                                  // exento o 0 %: no se adivina, queda como está
+            else error = error || `IVA no reconocido: ${raw}`;
+            // en Moriah el costo viene SIN IVA; en el panel el costo es CON IVA
+            if (fila.costo !== undefined) fila.costo = String(Math.round(Number(fila.costo) * (1 + pct / 100) * 100) / 100);
+          }
         }
         // Moriah pega "Detalle:" al final del nombre
         fila.nombre = String(fila.nombre || "").split(/\n\s*detalle\s*:/i)[0].replace(/\s+/g, " ").trim().slice(0, 100);
@@ -8136,6 +8151,11 @@
       msg.textContent = `${iMoriah >= 0 ? "Inventario de Moriah. " : ""}${ok.length} listos: ${nuevos} nuevos y ${ok.length - nuevos} para actualizar.`
         + (sinExist ? ` ${sinExist} sin existencia quedan como agotados.` : "")
         + (ok.some((x) => x.fila._auto) ? " A los nuevos sin categoría se les puso una según el nombre (se puede cambiar después)." : "")
+        + (iIva >= 0 ? (() => {
+            const red = ok.filter((x) => x.fila.iva_codigo && x.fila.iva_codigo !== "08").length, cero = ok.filter((x) => x.fila._iva0).length;
+            return ` Se toma el IVA de Moriah${red ? ` (${red} con tarifa distinta del 13 %)` : ""} y el costo se pasa a costo con IVA.`
+              + (cero ? ` ${cero} vienen con IVA 0 en Moriah: a esos no se les cambia el IVA (revíselos con el contador).` : "");
+          })() : "")
         + `${malas ? ` ${malas} con errores no se importan.` : ""} Columnas: ${mapa.map(([k]) => COLS.find((c) => c[0] === k)[1]).join(", ")}${iVend >= 0 ? " y lo vendido (Monto V)" : ""}.`;
       $("#btnHacerImport").disabled = !ok.length;
       $("#btnHacerImport").textContent = `Importar ${ok.length} ${ok.length === 1 ? "producto" : "productos"}`;
@@ -8146,7 +8166,8 @@
   $("#btnHacerImport").addEventListener("click", async () => {
     const b = $("#btnHacerImport"), msg = $("#impMsg");
     const conExist = !$("#impExistencias") || $("#impExistencias").checked;
-    const filas = importacion.filter((x) => !x.error).map(({ fila: { _auto, vendido, costo, ...f } }) => { if (!conExist) delete f.existencia; return f; });
+    const filas = importacion.filter((x) => !x.error).map(({ fila: { _auto, _iva0, vendido, costo, ...f } }) => { if (!conExist) delete f.existencia; return f; });
+    const conIva = filas.some((f) => f.iva_codigo);
     // v31: los costos van aparte (vacío = no se toca)
     const costos = importacion.filter((x) => !x.error && x.fila.costo !== undefined).map((x) => ({ codigo: x.fila.codigo || null, nombre: x.fila.nombre, costo: x.fila.costo }));
     const vendidos = importacion.filter((x) => !x.error && x.fila.codigo && x.fila.vendido !== undefined)
@@ -8154,13 +8175,15 @@
     if (!filas.length) return;
     if (!await preguntar(`¿Importar ${filas.length} productos? Los que ya existen se actualizan con los datos del archivo.`)) return;
     b.disabled = true;
-    const tot = { insertados: 0, actualizados: 0, categorias_nuevas: 0, errores: [] };
+    const tot = { insertados: 0, actualizados: 0, categorias_nuevas: 0, iva_cambiados: 0, ivaBase: true, errores: [] };
     try {
       for (let i = 0; i < filas.length; i += 1000) {
         msg.className = "msg"; msg.textContent = `Importando… ${Math.min(i + 1000, filas.length)} de ${filas.length}`;
         const { data, error } = await db.rpc("importar_productos", { p_filas: filas.slice(i, i + 1000) });
         if (error) throw error;
         tot.insertados += data.insertados; tot.actualizados += data.actualizados; tot.categorias_nuevas += data.categorias_nuevas;
+        if (data.iva_cambiados === undefined) tot.ivaBase = false;      // base sin v35: el IVA no se tomó
+        else tot.iva_cambiados += data.iva_cambiados;
         tot.errores.push(...(data.errores || []));
       }
       // después de importar, cuánto se ha vendido de cada uno (si falla no se pierde la importación)
@@ -8182,7 +8205,9 @@
         costoTxt = fallo ? ` Los costos no se pudieron poner: ${errTxt(fallo)}.` : ` Costos cambiados: ${cambiados}.`;
       }
       msg.className = tot.errores.length ? "msg msg--error" : "msg";
-      msg.textContent = `Listo: ${tot.insertados} nuevos, ${tot.actualizados} actualizados${tot.categorias_nuevas ? `, ${tot.categorias_nuevas} categorías nuevas` : ""}.` + costoTxt +
+      const ivaTxt = !conIva ? "" : tot.ivaBase ? ` IVA cambiado en ${tot.iva_cambiados} ${tot.iva_cambiados === 1 ? "producto" : "productos"}.`
+        : " OJO: el IVA no se tomó (falta correr supabase/v35_importar_iva.sql).";
+      msg.textContent = `Listo: ${tot.insertados} nuevos, ${tot.actualizados} actualizados${tot.categorias_nuevas ? `, ${tot.categorias_nuevas} categorías nuevas` : ""}.` + ivaTxt + costoTxt +
         (vendidos.length ? (vendOk ? " También quedó anotado lo que más se vende (Productos → Fotos)." : " No se pudo anotar lo más vendido; vuelva a importar el archivo.") : "") +
         (tot.errores.length ? ` No se pudieron importar: ${tot.errores.slice(0, 5).map((x) => `fila ${x.fila} (${x.error})`).join("; ")}${tot.errores.length > 5 ? "…" : ""}` : "");
       await cargarCategorias();
