@@ -636,7 +636,7 @@
   $$(".pestana").forEach((tab) => tab.addEventListener("click", () => {
     $$(".pestana").forEach((t) => t.setAttribute("aria-selected", String(t === tab)));
     $$("[role=tabpanel]").forEach((p) => (p.hidden = p.id !== tab.getAttribute("aria-controls")));
-    if (tab.id === "tabAj") { cargarAuditoria(); cargarEspacio(); pintarUltimoRespaldo(); }
+    if (tab.id === "tabAj") { cargarAuditoria(); cargarEspacio(); pintarUltimoRespaldo(); cargarCopiaLocal(); }
     if (tab.id === "tabVen") cargarVentas();
     if (tab.id === "tabCaja") cargarCaja();
     if (tab.id === "tabPreg") cargarPreguntas();
@@ -6554,6 +6554,81 @@
     b.textContent = !ok ? "El respaldo automático en Google Drive no ha salido bien ninguna vez. Revise GitHub → Actions → Respaldo diario (y RESPALDO.md)."
       : `El respaldo automático en Google Drive no se está haciendo: el último bueno fue ${hace(ok)}. ${!ult.ok ? (ult.detalle || "") + ". " : "GitHub pudo haberlo pausado: abra Actions → Respaldo diario → Enable workflow. "}Mientras tanto, descargue un respaldo a mano en Datos del negocio.`;
   }
+
+  // ---------- compu servidor: copia local (v36 + programa de escritorio 1.1.0) ----------
+  // La compu la autoriza el administrador; la llave va directo al programa (cifrada) y el panel no la guarda.
+  const COPIA = window.lcEscritorio?.copia || null;
+  const fechaCopia = (f) => (f ? fechaCR(f, { dateStyle: "medium", timeStyle: "short" }) : "nunca");
+  function pintarCopia(e) {
+    if (!COPIA || !e) return;
+    $("#copiaActiva").checked = !!e.activa;
+    $("#copiaBtns").hidden = !e.activa;
+    const m = $("#copiaEstado");
+    m.className = "msg" + (e.error ? " msg--error" : "");
+    m.textContent = !e.activa ? (e.error ? `Apagada: ${e.error}` : "Esta compu no está guardando la copia.")
+      : [`Carpeta: ${e.carpeta}.`,
+         e.trabajando ? (e.detalle || "Copiando…") : e.error ? `Último intento con error: ${e.error}` : e.detalle,
+         `Última revisión: ${fechaCopia(e.ultimo)}. Última copia completa: ${e.ultimaCompleta || "todavía no"}.`].filter(Boolean).join(" ");
+  }
+  async function cargarCopiaEquipos() {
+    const ul = $("#copiaEquipos");
+    const r = await db.rpc("copia_equipos_panel");
+    if (r.error) {
+      ul.innerHTML = `<li>${/copia_equipos_panel|function/i.test(r.error.message || "") ? "Falta correr supabase/v36_copia_local.sql." : U.esc(errTxt(r.error))}</li>`;
+      return;
+    }
+    ul.innerHTML = (r.data || []).map((x) => `<li><b>${U.esc(x.nombre)}</b> ${x.activo
+        ? `· último contacto: ${U.esc(fechaCopia(x.ultimo_contacto))}${x.ultimo_estado ? ` · ${U.esc(x.ultimo_estado)}` : ""} <button type="button" class="enlace enlace--peligro" data-quitar-copia="${x.id}">Quitar</button>`
+        : "· quitada"}</li>`).join("") || "<li>Ninguna todavía.</li>";
+  }
+  async function cargarCopiaLocal() {
+    $("#copiaNoEscritorio").hidden = !!COPIA;
+    $("#copiaEscritorio").hidden = !COPIA;
+    if (COPIA) pintarCopia(await COPIA.estado().catch(() => null));
+    if (enLinea()) cargarCopiaEquipos();
+  }
+  if (COPIA) COPIA.alCambiar((e) => pintarCopia(e));
+  $("#copiaActiva").addEventListener("change", async (ev) => {
+    const ch = ev.currentTarget, m = $("#copiaEstado");
+    if (!COPIA) return;
+    if (ch.checked) {
+      ch.checked = false;
+      if (!enLinea()) return toast("Sin internet: se activa cuando vuelva la conexión.", true);
+      const carpeta = await COPIA.escoger().catch(() => null);
+      if (!carpeta) return;
+      const nombre = await pedirTexto(`¿Cómo se llama esta compu? (sale en la lista de compus autorizadas)`, "Compu de la caja", { titulo: "Compu servidor" });
+      if (!nombre) return;
+      m.className = "msg"; m.textContent = "Autorizando esta compu…";
+      try {
+        const r = await db.rpc("copia_autorizar", { p_nombre: nombre.trim() });
+        if (r.error) throw r.error;
+        pintarCopia(await COPIA.activar({ llave: r.data.llave, id: r.data.id, url: `${C.SUPABASE_URL}/functions/v1/copia`, nombre: nombre.trim() }));
+        toast("Listo: esta compu empezó a guardar la copia. La primera vez tarda unos minutos.");
+        cargarCopiaEquipos();
+      } catch (e) { m.className = "msg msg--error"; m.textContent = errTxt(e); }
+    } else {
+      ch.checked = true;
+      if (!await preguntar("¿Quitar la copia local de esta compu? Los archivos que ya guardó se quedan en la carpeta, pero deja de copiar.", { titulo: "Compu servidor" })) return;
+      const e = await COPIA.desactivar();
+      pintarCopia(e);
+      // se quita también la autorización (la llave ya no sirve aunque alguien la tenga)
+      if (e.id) { const r = await db.rpc("copia_quitar", { p_id: e.id }); if (r.error) toast("La copia se apagó aquí, pero no se pudo quitar la autorización: quítela en la lista de abajo.", true); }
+      cargarCopiaEquipos();
+    }
+  });
+  $("#btnCopiaAhora").addEventListener("click", async () => {
+    if (!enLinea()) return toast("Sin internet: la copia sigue cuando vuelva la conexión.", true);
+    const b = $("#btnCopiaAhora"); b.disabled = true;
+    try { pintarCopia(await COPIA.ahora()); } finally { b.disabled = false; }
+  });
+  $("#btnCopiaAbrir").addEventListener("click", async () => { if (!await COPIA.abrir()) toast("No se pudo abrir la carpeta.", true); });
+  $("#copiaEquipos").addEventListener("click", async (ev) => {
+    const b = ev.target.closest("[data-quitar-copia]"); if (!b) return;
+    if (!await preguntar("¿Quitar la autorización de esa compu? Deja de copiar al instante; los archivos que ya guardó se quedan en ella.", { titulo: "Compu servidor" })) return;
+    const r = await db.rpc("copia_quitar", { p_id: Number(b.dataset.quitarCopia) });
+    if (r.error) return toast(errTxt(r.error), true);
+    cargarCopiaEquipos();
+  });
 
   // ---------- respaldo en la compu ----------
   const LS_RESPALDO = "lc_ultimo_respaldo_v1";

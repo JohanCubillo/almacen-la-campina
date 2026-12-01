@@ -675,6 +675,24 @@
           </fieldset>
         </section>
 
+        <section class="tarjeta ajustes" id="boxCopiaLocal" aria-labelledby="titCopiaLocal">
+          <fieldset>
+            <legend id="titCopiaLocal">Compu servidor (copia local)</legend>
+            <p class="ayuda">Una compu del almacén guarda en una carpeta suya todos los comprobantes electrónicos (XML, respuesta de Hacienda y PDF), las facturas de proveedores, la base completa una vez al día y las fotos. Sirve si algún día fallan la base de datos y la nube. Trabaja sola mientras el programa de escritorio esté abierto, aunque quien use el panel sea un empleado.</p>
+            <p class="ayuda" id="copiaNoEscritorio">Para activarla, abra este panel en el <b>programa de escritorio</b> (La Campiña, versión 1.1.0 o más nueva) de la compu que va a guardar la copia.</p>
+            <div id="copiaEscritorio" hidden>
+              <label class="check"><input type="checkbox" id="copiaActiva" /> Esta compu guarda la copia local</label>
+              <p class="msg" id="copiaEstado" role="status"></p>
+              <div class="form-linea__btns" id="copiaBtns" hidden>
+                <button class="btn btn--negro" type="button" id="btnCopiaAhora">Copiar todo ahora</button>
+                <button class="btn btn--linea" type="button" id="btnCopiaAbrir">Abrir la carpeta</button>
+              </div>
+            </div>
+            <p class="ayuda"><b>Compus autorizadas</b></p>
+            <ul class="espacio-lista copia-equipos" id="copiaEquipos"><li>Cargando…</li></ul>
+          </fieldset>
+        </section>
+
         <section class="tarjeta ajustes" id="boxEspacio" aria-labelledby="titEspacio">
           <fieldset>
             <legend id="titEspacio">Espacio de fotos</legend>

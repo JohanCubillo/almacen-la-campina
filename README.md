@@ -41,6 +41,7 @@ En línea: https://johancubillo.github.io/almacen-la-campina/
 18j. **SQL Editor → New query** → pegar `supabase/v33_pin_arreglo.sql` → **Run** (después de v32). El PIN ya no se salta con la nota "Registrado sin internet"; todo pago sin PIN queda marcado *Cobrado sin internet*.
 18k. **SQL Editor → New query** → pegar `supabase/v34_pedidos_web_inventario.sql` → **Run** (después de v33). Los pedidos de la página no bajan la existencia hasta que alguien del almacén los abre en el panel (evita que pedidos falsos dejen la tienda agotada).
 18l. **SQL Editor → New query** → pegar `supabase/v35_importar_iva.sql` → **Run** (después de v34). *Importar de Excel* toma el **IVA** de cada producto del inventario de Moriah (antes todo quedaba al 13 %) y pasa el **costo** de Moriah (sin IVA) a costo con IVA. Los que en Moriah vienen con IVA 0 no se cambian: revíselos con el contador.
+18m. **SQL Editor → New query** → pegar `supabase/v36_copia_local.sql` → **Run** (después de v35), y publicar la función **`copia`** (*Actions → Publicar funciones de Supabase → copia*). **Compu servidor**: ver *Compu servidor (copia local)*.
 19. *(Cuando se vaya a facturar desde el panel)* **SQL Editor → New query** → pegar `supabase/v10_facturacion.sql` → **Run**, y seguir **FACTURACION.md** (función `facturar` y secretos de Hacienda).
 20. **Authentication → Users → Add user** (correo + contraseña de 12+ caracteres, *Auto Confirm*).
 21. Registrar al administrador (el dueño):
@@ -161,6 +162,29 @@ En la carpeta `escritorio/` está el panel como programa de Windows. Abre el pan
 3. **Impresora:** tecla **Alt** → menú **Impresora** → escoger la térmica (o dejar *la predeterminada de Windows*). **Imprimir sin preguntar** viene marcado; desmárquelo si quiere ver la ventana de imprimir.
 
 Cómo se arma: cada vez que se sube un cambio en `escritorio/` a GitHub, **Actions → Programa de escritorio** arma el instalador solo y lo publica en **Releases** (también se puede correr a mano con *Run workflow*). Para sacar una versión nueva del programa, suba el número de `version` en `escritorio/package.json`. Los cambios del panel **no** necesitan versión nueva del programa.
+
+## Compu servidor (copia local)
+
+Una compu del almacén guarda **en una carpeta suya** una copia de todo, por si algún día fallan la base de datos y la nube. Necesita el **programa de escritorio 1.1.0** o más nuevo, `v36_copia_local.sql` y la función `copia` publicada.
+
+**Activar (solo el administrador, con el código del celular):** en esa compu, abrir el programa → **Datos del negocio → Compu servidor** → marcar **Esta compu guarda la copia local** → escoger la carpeta (por ejemplo `D:\La Campiña`) → ponerle un nombre. El programa crea las carpetas solo:
+
+```
+La Campiña\
+  Comprobantes\AAAA\MM\          tiquetes, facturas y notas: XML firmado, respuesta de Hacienda y PDF
+  Comprobantes (pruebas)\…        lo mismo, de cuando se facturaba en pruebas
+  Recibidos\AAAA\MM\             facturas de proveedores, la respuesta del almacén y la de Hacienda
+  Respaldos\AAAA-MM-DD\           la base completa: una hoja CSV por tabla (Excel) + respaldo.json.gz
+  Fotos\productos\  Fotos\comprobantes\
+  LEAME.txt
+```
+
+- **Comprobantes y facturas de proveedores:** al abrir el programa y cada 10 minutos, solo lo nuevo o lo que cambió (por ejemplo, cuando Hacienda acepta una factura llega su respuesta y su PDF).
+- **Base completa y fotos:** una vez al día, después de las 5 p. m. (o al abrir el programa si el día anterior no se hizo). Se guardan los últimos 30 días y el del día 1 de cada mes. **Copiar todo ahora** la hace en el momento.
+- Funciona mientras el programa esté abierto, **aunque quien use el panel sea un empleado**: la compu se identifica con una llave propia (guardada cifrada por Windows), no con la sesión de nadie.
+- En **Compus autorizadas** se ve cada compu con su último contacto y cómo le fue. **Quitar** corta la copia al instante. Autorizar y quitar quedan en la bitácora.
+- Es una copia para **consultar** (facturas, ventas, saldos, inventario) y para **reconstruir** la base. No hace que el sistema siga facturando sin la nube; para cortes de internet está el trabajo *sin internet*.
+- La carpeta tiene datos de clientes, costos y ventas: cualquiera que use esa compu la puede abrir. Póngala en un usuario de Windows con contraseña y sáquele de vez en cuando una copia a una memoria USB.
 
 ## Usar el panel como programa desde el navegador (sin instalar nada)
 
@@ -439,6 +463,8 @@ assets/fonts/      Barlow / Barlow Condensed (OFL)
 assets/img/        logo, íconos de la app, og.jpg (imagen para compartir)
 supabase/          schema.sql, v4_mejoras.sql, productos_iniciales.sql, precios_aproximados.sql, v4_datos.sql, v5_sin_internet.sql, v6_espacio.sql, v7_monto_completo.sql, v8_consultas.sql, v9_inventario.sql, v10_facturacion.sql, v11_precios.sql, v12_inventario.sql, v13_credito.sql, v14_caja.sql, v15_mas_vendidos.sql, v16_bitacora.sql, v17_permisos.sql, v18_cheque_saldos_apartados.sql, v19_sin_internet.sql, v20_actividad_caecr.sql, v21_compras_ajustes.sql
 supabase/functions/facturar/   función que firma y envía los comprobantes a Hacienda
+supabase/functions/copia/      función que le entrega la copia a la compu servidor
+escritorio/        programa de Windows (main.js; copia.js = copia local de la compu servidor)
 herramientas/      prueba de facturación en la compu (prueba-hacienda.mjs)
 sw.js              copia de la página para abrirla sin internet
 panel.webmanifest  app instalable del panel
