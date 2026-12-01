@@ -7,10 +7,12 @@ const { app, BrowserWindow, Menu, ipcMain, shell, session, dialog } = require("e
 const path = require("path");
 const fs = require("fs");
 
-const PANEL = process.env.LA_CAMPINA_URL || "https://johancubillo.github.io/almacen-la-campina/admin.html";
-const BASE = new URL(".", PANEL).href;               // https://johancubillo.github.io/almacen-la-campina/
-// con el dominio propio, GitHub manda la dirección de arriba a lacampiñacr.com: las dos son del panel
-const BASES = [BASE, "https://xn--lacampiacr-z9a.com/", "https://www.xn--lacampiacr-z9a.com/"];
+// El panel se abre directo en el dominio propio (lacampiñacr.com). Antes se abría en github.io y GitHub
+// lo redirigía; sin internet esa dirección no tiene copia guardada y el programa no abría.
+const PANEL = process.env.LA_CAMPINA_URL || "https://xn--lacampiacr-z9a.com/admin.html";
+const BASE = new URL(".", PANEL).href;               // https://xn--lacampiacr-z9a.com/
+// la dirección vieja de GitHub también es del panel (GitHub la manda al dominio propio)
+const BASES = [BASE, "https://xn--lacampiacr-z9a.com/", "https://www.xn--lacampiacr-z9a.com/", "https://johancubillo.github.io/almacen-la-campina/"];
 const ORIGEN = new URL(PANEL).origin;
 
 // ---------- configuración de esta compu (impresora) ----------
