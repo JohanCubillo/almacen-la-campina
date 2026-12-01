@@ -24,7 +24,7 @@ const ORIGENES = (Deno.env.get("PANEL_ORIGENES") || "https://johancubillo.github
 const URL_SB = Deno.env.get("SUPABASE_URL")!;
 const LLAVE_PUBLICA = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE_PUBLISHABLE_KEY")!;
 const LLAVE_SERVICIO = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || Deno.env.get("SUPABASE_SECRET_KEY")!;
-const PERMISOS = ["ventas", "anular", "caja", "credito", "inventario", "productos", "precios", "reportes", "preguntas"];
+const PERMISOS = ["ventas", "anular", "caja", "credito", "inventario", "productos", "precios", "reportes", "preguntas", "compras"];
 const RE_USUARIO = /^[a-z0-9][a-z0-9._-]{2,29}$/;
 
 const cabeceras = (origen: string | null) => ({
