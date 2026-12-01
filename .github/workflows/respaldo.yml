@@ -35,6 +35,8 @@ jobs:
           [ -n "$DB_URL" ] || { echo "::error::Falta el secreto SUPABASE_DB_URL (vea RESPALDO.md)."; exit 1; }
           [ -n "$RCLONE_CONFIG_DRIVE_TOKEN" ] || { echo "::error::Falta el secreto DRIVE_TOKEN (vea RESPALDO.md)."; exit 1; }
 
+      - uses: actions/checkout@v4
+
       - name: Instalar pg_dump 17 y rclone
         run: |
           sudo apt-get update -qq
@@ -50,19 +52,8 @@ jobs:
           set -euo pipefail
           export PATH=/usr/lib/postgresql/17/bin:$PATH
           FECHA=$(TZ=America/Costa_Rica date +%Y-%m-%d_%H%M)
-          mkdir -p copia
-          # 1) todo lo del almacén: productos, ventas, pagos, crédito, inventario, comprobantes…
-          pg_dump "$DB_URL" --format=custom --no-owner --no-privileges --schema=public --file=copia/almacen.dump
-          pg_restore --list copia/almacen.dump > /dev/null          # se puede leer: no quedó a medias
-          # 2) las cuentas del panel (correo y usuario de cada quien), si Supabase deja leerlas
-          if pg_dump "$DB_URL" --format=custom --no-owner --no-privileges --data-only \
-               --table=auth.users --table=auth.identities --file=copia/usuarios.dump 2> /dev/null; then
-            echo "Con las cuentas del panel."
-          else
-            rm -f copia/usuarios.dump
-            echo "::warning::No se pudieron copiar las cuentas del panel; los datos del almacén sí."
-          fi
-          printf 'Respaldo de Almacén La Campiña\nFecha: %s (hora de Costa Rica)\nCómo volver a cargarlo: RESPALDO.md en el repositorio.\n' "$FECHA" > copia/LEAME.txt
+          # todo lo del almacén CON sus permisos, los archivos (buckets y reglas), la huella y las cuentas
+          bash herramientas/respaldo/sacar.sh "$DB_URL" copia
           ARCHIVO="la-campina_${FECHA}.tar.gz"
           tar -czf "$ARCHIVO" -C copia .
           if [ -n "${CLAVE:-}" ]; then

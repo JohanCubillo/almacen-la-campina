@@ -1,0 +1,113 @@
+# Restaurar un respaldo de Google Drive ENCIMA de la base de datos.
+# BORRA todo lo del almacén en la base y carga el respaldo escogido.
+# Solo a mano: Actions → "Restaurar respaldo" → Run workflow, y escribir BORRAR Y RESTAURAR.
+#
+# Antes de borrar saca una copia de cómo está la base ahora y la sube a Drive
+# ("antes-de-restaurar"), por si el respaldo escogido no era el bueno.
+# Al final compara la huella del respaldo con la base restaurada: si algo no
+# quedó igual (datos, permisos, reglas, disparadores, archivos), sale en rojo.
+#
+# Usa los mismos secretos que "Respaldo diario" (SUPABASE_DB_URL, DRIVE_TOKEN y,
+# si los respaldos están cifrados, RESPALDO_CLAVE). Nunca imprime datos.
+# No toca: las cuentas del panel ni sus autenticadores, las fotos y comprobantes
+# (archivos), las funciones de Supabase ni sus secretos.
+name: Restaurar respaldo
+
+on:
+  workflow_dispatch:
+    inputs:
+      archivo:
+        description: "Nombre del respaldo en Drive (por ejemplo la-campina_2026-12-01_1340.tar.gz). Vacío = el más reciente de 'diarios'."
+        required: false
+        default: ""
+      confirmar:
+        description: "Escriba BORRAR Y RESTAURAR (en mayúsculas) para confirmar que se borra todo lo que hay en la base."
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: respaldo
+  cancel-in-progress: false
+
+jobs:
+  restaurar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      CLAVE: ${{ secrets.RESPALDO_CLAVE }}
+      RCLONE_CONFIG_DRIVE_TYPE: drive
+      RCLONE_CONFIG_DRIVE_SCOPE: drive
+      RCLONE_CONFIG_DRIVE_TOKEN: ${{ secrets.DRIVE_TOKEN }}
+      CARPETA: ${{ vars.RESPALDO_CARPETA || 'Respaldos La Campina' }}
+      ARCHIVO_PEDIDO: ${{ inputs.archivo }}
+      CONFIRMAR: ${{ inputs.confirmar }}
+    steps:
+      - name: Revisar la confirmación y los secretos
+        run: |
+          [ "$CONFIRMAR" = "BORRAR Y RESTAURAR" ] || { echo "::error::No se confirmó (hay que escribir BORRAR Y RESTAURAR). No se hizo nada."; exit 1; }
+          [ -n "$DB_URL" ] || { echo "::error::Falta el secreto SUPABASE_DB_URL."; exit 1; }
+          [ -n "$RCLONE_CONFIG_DRIVE_TOKEN" ] || { echo "::error::Falta el secreto DRIVE_TOKEN."; exit 1; }
+          case "$ARCHIVO_PEDIDO" in */*|*..*) echo "::error::Escriba solo el nombre del archivo."; exit 1 ;; esac
+
+      - uses: actions/checkout@v4
+
+      - name: Instalar pg_dump 17 y rclone
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common > /dev/null
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y > /dev/null 2>&1
+          sudo apt-get install -y -qq postgresql-client-17 > /dev/null
+          curl -fsSL https://rclone.org/install.sh | sudo bash > /dev/null 2>&1
+          rclone version | head -1
+
+      - name: Bajar el respaldo de Drive
+        run: |
+          set -euo pipefail
+          if [ -z "$ARCHIVO_PEDIDO" ]; then
+            A=$(rclone lsf "drive:$CARPETA/diarios" --files-only | grep -E '^la-campina_.*\.tar\.gz(\.gpg)?$' | sort | tail -1)
+            [ -n "$A" ] || { echo "::error::No hay respaldos en $CARPETA/diarios."; exit 1; }
+            ORIGEN="drive:$CARPETA/diarios/$A"
+          else
+            A="$ARCHIVO_PEDIDO"
+            if rclone lsf "drive:$CARPETA/diarios" --files-only | grep -qxF "$A"; then ORIGEN="drive:$CARPETA/diarios/$A"
+            elif rclone lsf "drive:$CARPETA/mensuales" --files-only | grep -qxF "$A"; then ORIGEN="drive:$CARPETA/mensuales/$A"
+            else echo "::error::No se encontró $A en diarios ni en mensuales."; exit 1; fi
+          fi
+          echo "Respaldo escogido: $A"
+          mkdir -p bajado restaurar
+          rclone copy "$ORIGEN" bajado --quiet
+          F="bajado/$A"
+          if [[ "$A" == *.gpg ]]; then
+            [ -n "${CLAVE:-}" ] || { echo "::error::El respaldo está cifrado y falta el secreto RESPALDO_CLAVE."; exit 1; }
+            gpg --batch --yes --pinentry-mode loopback --passphrase-fd 3 --decrypt --output "${F%.gpg}" "$F" 3<<< "$CLAVE" 2> /dev/null \
+              || { echo "::error::No se pudo abrir el respaldo cifrado: ¿cambió la frase RESPALDO_CLAVE?"; exit 1; }
+            F="${F%.gpg}"
+          fi
+          tar -xzf "$F" -C restaurar
+          echo "RESPALDO=$A" >> "$GITHUB_ENV"
+
+      - name: Copia de cómo está la base ahora (por si acaso)
+        run: |
+          set -euo pipefail
+          export PATH=/usr/lib/postgresql/17/bin:$PATH
+          FECHA=$(TZ=America/Costa_Rica date +%Y-%m-%d_%H%M)
+          bash herramientas/respaldo/sacar.sh "$DB_URL" antes
+          A="antes-de-restaurar_${FECHA}.tar.gz"
+          tar -czf "$A" -C antes .
+          if [ -n "${CLAVE:-}" ]; then
+            gpg --batch --yes --pinentry-mode loopback --passphrase-fd 3 --symmetric --cipher-algo AES256 --output "$A.gpg" "$A" 3<<< "$CLAVE"
+            rm -f "$A"; A="$A.gpg"
+          fi
+          rclone copy "$A" "drive:$CARPETA/antes-de-restaurar" --quiet
+          rclone lsf "drive:$CARPETA/antes-de-restaurar" --files-only | grep -qxF "$A" || { echo "::error::No se pudo guardar la copia de seguridad en Drive: no se borra nada."; exit 1; }
+          echo "Copia de seguridad en Drive: $CARPETA/antes-de-restaurar/$A"
+
+      - name: Borrar y restaurar
+        run: |
+          set -euo pipefail
+          export PATH=/usr/lib/postgresql/17/bin:$PATH
+          echo "Restaurando $RESPALDO…"
+          bash herramientas/respaldo/restaurar.sh "$DB_URL" restaurar
