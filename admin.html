@@ -546,6 +546,12 @@
             <legend>Aviso en la parte de arriba del sitio</legend>
             <label>Texto del aviso (vacío = no se muestra)<input name="aviso" maxlength="160" placeholder="Ej: Esta semana cemento en promoción" /></label>
           </fieldset>
+          <fieldset id="boxCondCredito" hidden>
+            <legend>Condiciones de las ventas a crédito</legend>
+            <label>Texto de las condiciones (vacío = no se imprime)
+              <textarea name="condiciones_credito" rows="8" maxlength="2000" placeholder="1. Esta factura devengará intereses del ...% mensual después de la fecha de vencimiento.&#10;2. No se aceptan devoluciones después de ... días.&#10;3. Cuentas para depósito: ..."></textarea></label>
+            <p class="ayuda">Sale en el recibo impreso y en el PDF de la factura de cada venta a crédito, con líneas para Nombre, Firma y N.º de cédula de quien recibe. Cada factura guarda el texto del día en que se hizo.</p>
+          </fieldset>
           <button class="btn btn--negro" type="submit">Guardar datos</button>
           <p class="msg" id="ajMsg" role="status"></p>
         </form>

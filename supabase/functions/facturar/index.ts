@@ -370,9 +370,16 @@ Deno.serve(async (req) => {
 
     async function guardarFirmado(c: ReturnType<typeof armarComprobante>, firmado: string, pedidoId: number, receptor: unknown, referenciaId: number | null,
                                   extra: Record<string, unknown> = {}) {
+      // venta a crédito: el PDF lleva las condiciones del almacén tal como estaban hoy (v38)
+      let datos: Record<string, unknown> = c.doc as Record<string, unknown>;
+      if (["01", "04"].includes(c.tipo) && datos.condicionVenta === "02") {
+        const { data: cond } = await db.from("ajustes").select("valor").eq("clave", "condiciones_credito").maybeSingle();
+        const t = String(cond?.valor || "").trim();
+        if (t) datos = { ...datos, condicionesAlmacen: t.slice(0, 2000) };
+      }
       const { data, error } = await db.from("fe_documentos").insert({
         pedido_id: pedidoId, tipo: c.tipo, ambiente: em!.ambiente, clave: c.clave, consecutivo: c.consecutivo,
-        fecha_emision: c.fechaEmision, receptor, total: c.total, impuesto: c.impuesto, datos: c.doc,
+        fecha_emision: c.fechaEmision, receptor, total: c.total, impuesto: c.impuesto, datos,
         xml_firmado: firmado, estado: "firmado", referencia_id: referenciaId, creado_por: quien?.user?.id ?? null, ...extra,
       }).select("id,clave,tipo,fecha_emision,datos,xml_firmado,intentos,pedido_id,referencia_id").single();
       if (error) {

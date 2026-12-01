@@ -200,6 +200,34 @@ export function pdfComprobante(op: { tipo: string; datos: Dic; ambiente: string;
   y -= 3;
   tot("TOTAL", rs.totalComprobante, true);
 
+  // ---------- venta a crédito: condiciones del almacén y firma de quien recibe (v38) ----------
+  if (d.condicionVenta === "02" && ["01", "04"].includes(op.tipo)) {
+    const TC = 7.5, IL = 9.5, anchoCaja = AN - 2 * M;
+    const renglones = String(d.condicionesAlmacen || "").split(/\r?\n/)
+      .flatMap((p) => (p.trim() ? partir(a1252(p.trim()), anchoCaja - 12, TC) : []));
+    const altoCaja = renglones.length ? 22 + renglones.length * IL : 0;
+    if (y - altoCaja - 70 < M + 10) nueva();
+    y -= 10;
+    if (renglones.length) {
+      const arriba = y + 8;
+      texto("Condiciones", M + 6, y, 8.5, true);
+      y -= 12;
+      for (const r of renglones) { texto(r, M + 6, y, TC); y -= IL; }
+      const abajo = y + IL - 5;
+      ops.push(`0.6 w ${M} ${abajo.toFixed(2)} ${anchoCaja} ${(arriba - abajo).toFixed(2)} re S`);
+      y = abajo - 14;
+    }
+    // Nombre, Firma y N.º de cédula de quien recibe
+    y -= 26;
+    const w = (anchoCaja - 40) / 3;
+    ["Nombre", "Firma", "N.º de cédula"].forEach((et, i) => {
+      const x = M + i * (w + 20);
+      linea(x, y, x + w, y, 0.6);
+      texto(et, x + w / 2, y - 11, 8.5, false, "c");
+    });
+    y -= 20;
+  }
+
   // ---------- pie ----------
   const pie = `Comprobante electrónico versión 4.4 · ${op.estado === "aceptado" ? "Aceptado por el Ministerio de Hacienda" : "Estado en Hacienda: " + op.estado}.`;
   for (const pg of paginas) {

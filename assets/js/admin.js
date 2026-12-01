@@ -1147,6 +1147,7 @@
     ajustesCache = Object.fromEntries(data.map((r) => [r.clave, r.valor || ""]));
     data.forEach((r) => { if (f.elements[r.clave] && !["horario_semana", "envio_activo"].includes(r.clave)) f.elements[r.clave].value = r.valor || ""; });
     f.envio_activo.checked = ajustesCache.envio_activo === "si";
+    $("#boxCondCredito").hidden = !("condiciones_credito" in ajustesCache);   // v38
     const h = U.parseHorario((data.find((r) => r.clave === "horario_semana") || {}).valor);
     if (h) {
       $$("#horarioDias .dia").forEach((row) => {
@@ -1173,6 +1174,7 @@
     const filas = ["telefono", "telefono2", "whatsapp", "direccion", "facebook", "horario", "aviso", "sinpe_numero", "sinpe_titular"]
       .map((k) => ({ clave: k, valor: String(f.elements[k].value).trim() }));
     filas.push({ clave: "horario_semana", valor: Object.values(horario).some(Boolean) ? JSON.stringify(horario) : "" });
+    if ("condiciones_credito" in ajustesCache) filas.push({ clave: "condiciones_credito", valor: String(f.condiciones_credito.value).trim() });
     if (V4) {
       const lineas = String(f.envio_zonas.value).split("\n").map((l) => l.trim()).filter(Boolean);
       const RE_Z = /^\s*([^=|:]{2,60}?)\s*[=|:]\s*₡?\s*([0-9][0-9 .,]{0,9})\s*$/;
@@ -7186,7 +7188,10 @@
         ${cli ? `<div>${U.esc(cli.nombre)}</div>${cli.identificacion ? `<div class="r-peq">${U.esc(TIPO_ID[cli.tipo_id] || cli.tipo_id)} ${U.esc(cli.identificacion)}</div>` : ""}` : ""}
         ${p.vence ? fila("Vence", `<b>${U.esc(String(p.vence).slice(0, 10).split("-").reverse().join("/"))}</b>`) : ""}
         ${extra.cuenta ? fila("Saldo total de la cuenta", fmt(extra.cuenta.saldo)) + (Number(extra.cuenta.vencido) > 0 ? fila("<b>Vencido</b>", `<b>${fmt(extra.cuenta.vencido)}</b>`) : "") : ""}
-        <div class="r-firma">Recibí conforme</div>`;
+        ${aj.condiciones_credito ? `<div class="r-cond"><div class="r-tit">Condiciones</div>${U.esc(aj.condiciones_credito).replace(/\n/g, "<br>")}</div>` : ""}
+        <div class="r-firma">Nombre</div>
+        <div class="r-firma">Firma</div>
+        <div class="r-firma">N.º de cédula</div>`;
     }
     // apartado: hasta cuándo se le guarda y que se entrega al terminar de pagar
     let apartado = "";
