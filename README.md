@@ -152,7 +152,7 @@ Para que la caja (por ejemplo Tomás) arme las ventas y solo el administrador (p
 
 ## Programa de escritorio (.exe para Windows)
 
-En la carpeta `escritorio/` está el panel como programa de Windows. Abre el panel publicado en su propia ventana, así que **se actualiza solo** cada vez que se publica (no hay que reinstalar), abre sin internet y **imprime los recibos directo a la impresora**, sin la ventana de imprimir.
+En la carpeta `escritorio/` está el panel como programa de Windows. Abre el panel publicado en su propia ventana, así que **se actualiza solo** cada vez que se publica (no hay que reinstalar), abre sin internet y **imprime los recibos directo a la impresora**, sin la ventana de imprimir. Desde la versión 1.0.2 abre directo en `lacampiñacr.com` (las versiones 1.0.0 y 1.0.1 abrían en github.io y **no abren sin internet**: instale la nueva encima).
 
 **Descargar:** https://github.com/JohanCubillo/almacen-la-campina/releases/latest/download/LaCampina-Setup.exe
 
@@ -164,7 +164,7 @@ Cómo se arma: cada vez que se sube un cambio en `escritorio/` a GitHub, **Actio
 
 ## Usar el panel como programa desde el navegador (sin instalar nada)
 
-1. En la compu del almacén, abrir el panel en **Chrome** o **Edge**: `https://johancubillo.github.io/almacen-la-campina/admin.html`.
+1. En la compu del almacén, abrir el panel en **Chrome** o **Edge**: `https://lacampiñacr.com/admin.html`.
 2. Entrar con el usuario del almacén y tocar **Instalar como programa** (arriba, junto al correo). Si no aparece el botón, usar el ícono de instalar en la barra de direcciones (o menú ⋮ → *Instalar La Campiña*).
 3. Queda como un programa más: ícono en el escritorio y en el menú Inicio, ventana propia sin barra del navegador. Clic derecho sobre el ícono de la barra de tareas → **Anclar**.
 4. Clic derecho sobre el ícono también trae accesos directos: **Nueva venta**, **Productos** y **Caja SINPE**.
@@ -176,7 +176,7 @@ Cómo se arma: cada vez que se sube un cambio en `escritorio/` a GitHub, **Actio
 **Imprimir sin la ventana de impresión (opcional, para la caja):** crear un acceso directo en el escritorio con este destino y usarlo para abrir el panel. Imprime directo en la impresora predeterminada de Windows. Solo funciona si Edge no estaba abierto antes.
 
 ```
-"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" --app=https://johancubillo.github.io/almacen-la-campina/admin.html --kiosk-printing
+"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" --app=https://xn--lacampiacr-z9a.com/admin.html --kiosk-printing
 ```
 
 ## Pantallas que reemplazan a Moriah
