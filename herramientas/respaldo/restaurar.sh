@@ -29,8 +29,9 @@ volver_permisos() {
                    alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;"
 }
 trap volver_permisos EXIT
-# el esquema public y rls_auto_enable (de Supabase) ya existen: no se cargan
-pg_restore -l "$DIR/almacen.dump" | grep -v -E ' SCHEMA - public | COMMENT - SCHEMA public |rls_auto_enable' > "$DIR/lista.txt"
+# No se cargan: el esquema public y sus permisos (ya existen), rls_auto_enable (es de Supabase)
+# ni los "permisos automáticos" del esquema (son de Supabase; los de supabase_admin no se pueden cambiar).
+pg_restore -l "$DIR/almacen.dump" | grep -v -E ' SCHEMA - public | COMMENT - SCHEMA public | ACL - SCHEMA public | DEFAULT ACL |rls_auto_enable' > "$DIR/lista.txt"
 pg_restore --no-owner --exit-on-error --single-transaction -L "$DIR/lista.txt" -d "$DB" "$DIR/almacen.dump"
 trap - EXIT
 volver_permisos
