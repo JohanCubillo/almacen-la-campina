@@ -12,7 +12,8 @@
   const C = window.APP_CONFIG, db = window.db, U = window.U;
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
-  const INACTIVIDAD_MIN = 30;
+  // minutos sin usar el panel antes de cerrar la sesión (Datos del negocio → Sesión, v42; antes eran 30 fijos)
+  const minutosSesion = () => Number(ajustesCache?.sesion_minutos) || 240;
 
   let categorias = [], productos = [], ajustesCache = {};
   let V4 = false;          // la base ya tiene las mejoras v4
@@ -411,7 +412,13 @@
   // Cierre de sesión por inactividad
   function vigilarInactividad() {
     let t;
-    const reiniciar = () => { clearTimeout(t); t = setTimeout(() => salir("inactivo"), INACTIVIDAD_MIN * 60 * 1000); };
+    const vencer = () => {
+      // con una venta a medias sin guardar no se cierra: se espera a que la terminen
+      if ($("#dlgVenta")?.open && V?.dirty) { t = setTimeout(vencer, 10 * 60 * 1000); return; }
+      salir("inactivo");
+    };
+    const reiniciar = () => { clearTimeout(t); t = setTimeout(vencer, minutosSesion() * 60 * 1000); };
+    vigilarInactividad.reiniciar = reiniciar;
     ["click", "keydown", "pointermove", "touchstart", "scroll"].forEach((ev) => addEventListener(ev, reiniciar, { passive: true }));
     reiniciar();
   }
@@ -1275,6 +1282,8 @@
     ajustesCache = Object.fromEntries(data.map((r) => [r.clave, r.valor || ""]));
     data.forEach((r) => { if (f.elements[r.clave] && !["horario_semana", "envio_activo", "interes_mora_activo"].includes(r.clave)) f.elements[r.clave].value = r.valor || ""; });
     $("#boxInteres").hidden = !("interes_mora_activo" in ajustesCache);      // v41
+    $("#boxSesion").hidden = !("sesion_minutos" in ajustesCache);            // v42
+    vigilarInactividad.reiniciar?.();
     f.interes_mora_activo.checked = ajustesCache.interes_mora_activo === "si";
     avisoTopeInteres();
     if (clientes.length) cargarInteres();
@@ -1307,6 +1316,7 @@
       .map((k) => ({ clave: k, valor: String(f.elements[k].value).trim() }));
     filas.push({ clave: "horario_semana", valor: Object.values(horario).some(Boolean) ? JSON.stringify(horario) : "" });
     if ("condiciones_credito" in ajustesCache) filas.push({ clave: "condiciones_credito", valor: String(f.condiciones_credito.value).trim() });
+    if ("sesion_minutos" in ajustesCache) filas.push({ clave: "sesion_minutos", valor: String(f.sesion_minutos.value) });   // v42
     if ("interes_mora_activo" in ajustesCache) {                             // v41
       const pct = String(f.interes_mora_pct.value).trim(), gr = String(f.interes_mora_gracia.value || "0").trim();
       if (f.interes_mora_activo.checked && !(Number(pct) > 0)) { msg.textContent = "Para calcular el interés ponga el porcentaje mensual."; msg.className = "msg msg--error"; return; }
@@ -1326,6 +1336,7 @@
     const { error } = await db.from("ajustes").upsert(filas);
     if (!error) filas.forEach((r) => (ajustesCache[r.clave] = r.valor));
     if (!error && "interes_mora_activo" in ajustesCache) cargarInteres();
+    if (!error) vigilarInactividad.reiniciar?.();
     msg.className = "msg" + (error ? " msg--error" : "");
     msg.textContent = error ? errTxt(error) : "Datos guardados. Ya se ven en el sitio.";
   });
