@@ -44,6 +44,7 @@ En línea: https://johancubillo.github.io/almacen-la-campina/
 18m. **SQL Editor → New query** → pegar `supabase/v36_copia_local.sql` → **Run** (después de v35), y publicar la función **`copia`** (*Actions → Publicar funciones de Supabase → copia*). **Compu servidor**: ver *Compu servidor (copia local)*.
 18n. **SQL Editor → New query** → pegar `supabase/v37_sin_abonado_moriah.sql` → **Run** (después de v36). Quita el medio de pago "Abonado en Moriah".
 18o. **SQL Editor → New query** → pegar `supabase/v38_condiciones_credito.sql` → **Run** (después de v37), y publicar la función **`facturar`**. En **Datos del negocio → Condiciones de las ventas a crédito** se escribe el texto: sale en el recibo y en el PDF de las ventas a crédito, con líneas para Nombre, Firma y N.º de cédula.
+18p. **SQL Editor → New query** → pegar `supabase/v39_proveedores_ordenes.sql` → **Run** (después de v38). Historial de compras por proveedor y órdenes de compra.
 19. *(Cuando se vaya a facturar desde el panel)* **SQL Editor → New query** → pegar `supabase/v10_facturacion.sql` → **Run**, y seguir **FACTURACION.md** (función `facturar` y secretos de Hacienda).
 20. **Authentication → Users → Add user** (correo + contraseña de 12+ caracteres, *Auto Confirm*).
 21. Registrar al administrador (el dueño):
@@ -330,6 +331,18 @@ Pestaña **Compras** (administrador o empleado con permiso *Compras y proveedore
 1. El proveedor manda al correo dos XML: la factura y la respuesta de Hacienda. En **Compras → Subir factura del proveedor (XML)** se escoge el de la **factura** (se pueden escoger varios). El panel lee el proveedor, el total, el IVA y los productos; si el proveedor no existe, lo crea.
 2. **Aceptar o rechazar:** se le contesta a Hacienda (*mensaje de receptor*): **Aceptar**, **Aceptar en parte** (con el motivo) o **Rechazar** (con el motivo). Al aceptar se escoge cómo cuenta el IVA; para mercadería que se vende es *“Da crédito de IVA completo”*. Si tiene dudas, pregúntele al contador. Hace falta la facturación electrónica configurada (no hace falta tener encendido *Facturar desde el panel*).
 3. **Hacer la entrada:** arma la entrada de mercadería con los datos de la factura. Cada línea se une con el producto que tenga el **mismo código** (o el mismo CABYS, si solo hay uno); las que no se unen salen en rojo para buscarlas a mano. Una factura solo puede tener una entrada.
+
+**Compras a un proveedor (v39):** en **Compras → Proveedores → Compras** sale todo lo que se le ha comprado a ese proveedor en las fechas que escoja (de una vez, el último año):
+- **Facturas:** cada compra con su estado (*De contado*, *Pagada*, *Por pagar*, *Vence pronto* en amarillo, *Vencida* en rojo), sus líneas y sus pagos. Desde ahí mismo se **paga**.
+- **Todas las líneas:** cada producto comprado con fecha, factura, cantidad, costo y cuánto hay hoy (en rojo si está agotado).
+- **Buscar producto** filtra las dos vistas. **Descargar Excel** baja todas las líneas.
+- Lo que se compró antes en Moriah no está aquí: arranca con las entradas que se hagan en el panel.
+
+**Órdenes de compra (v39):** el pedido que se le hace al proveedor.
+1. **Compras → Nueva orden de compra** (o desde las compras de un proveedor): se escoge el proveedor y se agregan los productos con la cantidad y un costo aproximado. **Agregar lo que se le compra a este proveedor y está agotado** trae solo los productos que se le compraron en los últimos 2 años y hoy están en 0, con la cantidad de la última compra.
+2. **Imprimir** o **WhatsApp** (al teléfono del proveedor; si no tiene, se escoge el contacto). La orden queda marcada como mandada.
+3. Cuando llega la mercadería: **Hacer la entrada** abre la entrada de mercadería con los productos de la orden. Se corrigen cantidades y costos con la factura y se quita lo que no llegó. Al guardar, la orden queda **Recibida**. Si después se anula esa entrada, la orden vuelve a *Pendiente*.
+4. La orden no cambia el inventario ni lo que se le debe al proveedor: eso pasa con la entrada.
 
 ## Lista para dejar Moriah (v21)
 
