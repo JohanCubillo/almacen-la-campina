@@ -23,11 +23,37 @@ window.APP_CONFIG = Object.freeze({
   ZONA_HORARIA: "America/Costa_Rica"
 });
 
+// Cada llamada a Supabase tiene un tiempo límite. Cuando la compu dice que tiene red (el router está
+// prendido) pero no llega a internet, el navegador puede quedarse esperando mucho rato: así no.
+// Avisa "lc:red-ok" / "lc:red-falla" para que el panel pase solo a "sin internet" y vuelva.
+window.fetchConTiempo = function (input, init = {}) {
+  const url = String((input && input.url) || input), metodo = String(init.method || "GET").toUpperCase();
+  const ms = /\/functions\/v1\//.test(url) ? 60000                        // facturar espera la respuesta de Hacienda
+    : /\/storage\/v1\/object/.test(url) && metodo !== "GET" ? 60000        // subir fotos y comprobantes
+    : /\/rest\/v1\/rpc\//.test(url) ? 30000                               // funciones de la base (importar, reportes)
+    : metodo === "GET" ? 10000 : 15000;
+  const ctl = new AbortController();
+  let porTiempo = false;
+  const t = setTimeout(() => { porTiempo = true; ctl.abort(); }, ms);
+  if (init.signal) {
+    if (init.signal.aborted) ctl.abort();
+    else init.signal.addEventListener("abort", () => ctl.abort(), { once: true });
+  }
+  return fetch(input, { ...init, signal: ctl.signal })
+    .then((r) => { dispatchEvent(new Event("lc:red-ok")); return r; })
+    .catch((e) => {
+      if (porTiempo || !(init.signal && init.signal.aborted)) dispatchEvent(new Event("lc:red-falla"));
+      throw porTiempo ? new Error("timeout: no hubo respuesta de internet") : e;
+    })
+    .finally(() => clearTimeout(t));
+};
+
 window.db = (function () {
   const c = window.APP_CONFIG;
   if (!window.supabase || c.SUPABASE_URL.includes("TU-PROYECTO") || !/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(c.SUPABASE_URL)) return null;
   return window.supabase.createClient(c.SUPABASE_URL, c.SUPABASE_ANON_KEY, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+    global: { fetch: window.fetchConTiempo }
   });
 })();
 
