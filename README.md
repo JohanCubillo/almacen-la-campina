@@ -43,6 +43,7 @@ En línea: https://johancubillo.github.io/almacen-la-campina/
 18l. **SQL Editor → New query** → pegar `supabase/v35_importar_iva.sql` → **Run** (después de v34). *Importar de Excel* toma el **IVA** de cada producto del inventario de Moriah (antes todo quedaba al 13 %) y pasa el **costo** de Moriah (sin IVA) a costo con IVA. Los que en Moriah vienen con IVA 0 no se cambian: revíselos con el contador.
 18m. **SQL Editor → New query** → pegar `supabase/v36_copia_local.sql` → **Run** (después de v35), y publicar la función **`copia`** (*Actions → Publicar funciones de Supabase → copia*). **Compu servidor**: ver *Compu servidor (copia local)*.
 18n. **SQL Editor → New query** → pegar `supabase/v37_sin_abonado_moriah.sql` → **Run** (después de v36). Quita el medio de pago "Abonado en Moriah".
+18o. **SQL Editor → New query** → pegar `supabase/v38_condiciones_credito.sql` → **Run** (después de v37), y publicar la función **`facturar`**. En **Datos del negocio → Condiciones de las ventas a crédito** se escribe el texto: sale en el recibo y en el PDF de las ventas a crédito, con líneas para Nombre, Firma y N.º de cédula.
 19. *(Cuando se vaya a facturar desde el panel)* **SQL Editor → New query** → pegar `supabase/v10_facturacion.sql` → **Run**, y seguir **FACTURACION.md** (función `facturar` y secretos de Hacienda).
 20. **Authentication → Users → Add user** (correo + contraseña de 12+ caracteres, *Auto Confirm*).
 21. Registrar al administrador (el dueño):
