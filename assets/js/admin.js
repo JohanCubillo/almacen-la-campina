@@ -185,6 +185,31 @@
     if (ok) { CAIDA = false; pintarBandaRed(); enviarCola(); }
     else if (!CAIDA) { CAIDA = true; pintarBandaRed(); }
   }
+  // Latido: cada 10 s se pregunta a Supabase si responde (3,5 s máximo). Dos fallas seguidas = sin internet,
+  // así el panel cambia a "sin internet" ANTES de que alguien toque Cobrar y no se queda esperando.
+  // Mientras está caído se prueba cada 5 s para volver apenas regrese la señal.
+  let latidoFallas = 0, latidoT = null;
+  async function latido() {
+    clearTimeout(latidoT);
+    let espera = CAIDA ? 5000 : 10000;
+    if (!document.hidden && !SIN_RED && navigator.onLine && C.SUPABASE_URL) {
+      let ok = false;
+      try {
+        const r = await fetch(C.SUPABASE_URL + "/auth/v1/health", { headers: { apikey: C.SUPABASE_ANON_KEY }, cache: "no-store", signal: AbortSignal.timeout(3500) });
+        ok = r.status < 500;
+      } catch { ok = false; }
+      if (ok) {
+        latidoFallas = 0;
+        if (CAIDA) { CAIDA = false; pintarBandaRed(); enviarCola(); }
+      } else if (++latidoFallas >= 2) {
+        if (!CAIDA) { CAIDA = true; pintarBandaRed(); }
+      } else espera = 1500;                                 // primera falla: se confirma enseguida
+    }
+    latidoT = setTimeout(latido, espera);
+  }
+  // cualquier llamada que no llegó por la red cuenta como señal de que se cayó; una que llegó, de que volvió
+  addEventListener("lc:red-falla", () => { if (navigator.onLine && !SIN_RED && !CAIDA) { latidoFallas++; latido(); } });
+  addEventListener("lc:red-ok", () => { latidoFallas = 0; if (CAIDA && !SIN_RED) { CAIDA = false; pintarBandaRed(); enviarCola(); } });
   // Acciones hechas sin internet: { id, tipo, venta?: {id} | {uuid, temp}, datos, cuando, desc, error?, espera? }
   const acciones = {
     leer: () => { const l = leerLS(LS_ACC, []); return Array.isArray(l) ? l : []; },
@@ -255,6 +280,7 @@
       U.banda(`Enviando lo que se hizo sin internet (${n}).${avisoHacienda()}`, "sin", ver);
     } else if (b && !b.hidden && !b.dataset.fija) U.banda("");
   }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && panelListo) latido(); });
   function estadoRedPanel(e) {
     if (e?.type === "offline") CAIDA = false;          // sin red del todo: lo dice navigator.onLine
     pintarBandaRed();
@@ -540,6 +566,7 @@
     if (V39) contarOrdenes();
     addEventListener("online", estadoRedPanel);
     addEventListener("offline", estadoRedPanel);
+    latido();
     vigilarProductos();
     estadoRedPanel();
     prepararFESinRed();
