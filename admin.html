@@ -103,6 +103,7 @@
         <div class="usuario">
           <span id="userEmail"></span>
           <button type="button" class="btn btn--sm btn--negro" id="btnInstalar" hidden>Instalar como programa</button>
+          <button type="button" class="btn btn--sm btn--linea atajos-btn" id="btnAtajos" title="Atajos del teclado">Atajos <kbd class="atajo">F</kbd></button>
           <a class="top__link" href="./" target="_blank" rel="noopener">Ver la tienda</a>
           <button type="button" class="btn btn--sm btn--linea" data-salir>Salir</button>
         </div>
@@ -1190,6 +1191,45 @@
         <button type="submit" class="btn btn--negro" id="btnGuardarOrden">Guardar orden</button>
       </div>
     </form>
+  </dialog>
+
+  <!-- Atajos del teclado -->
+  <dialog id="dlgAtajos" class="dlg" aria-labelledby="atajosTit">
+    <div class="dlg__form">
+      <div class="dlg__cab">
+        <h2 id="atajosTit">Atajos del teclado</h2>
+        <button type="button" class="cerrar-x" data-cerrar-dlg aria-label="Cerrar">✕</button>
+      </div>
+      <h3 class="subt">En cualquier pestaña</h3>
+      <dl class="atajos">
+        <dt><kbd>F1</kbd></dt><dd>Nueva venta</dd>
+        <dt><kbd>F2</kbd></dt><dd>Buscar (en la pestaña abierta)</dd>
+        <dt><kbd>F3</kbd></dt><dd>Nuevo: cliente, producto, entrada, orden… según la pestaña</dd>
+        <dt><kbd>F4</kbd></dt><dd>Caja</dd>
+        <dt><kbd>F6</kbd></dt><dd>Pedidos y ventas</dd>
+        <dt><kbd>F7</kbd></dt><dd>Productos</dd>
+        <dt><kbd>F8</kbd></dt><dd>Inventario</dd>
+        <dt><kbd>F9</kbd></dt><dd>Compras</dd>
+      </dl>
+      <h3 class="subt">Con una venta abierta</h3>
+      <dl class="atajos">
+        <dt><kbd>F2</kbd></dt><dd>Agregar producto (buscar o lector de barras)</dd>
+        <dt><kbd>F3</kbd></dt><dd>Cliente</dd>
+        <dt><kbd>F4</kbd></dt><dd>Cobrar (va al monto; Enter cobra)</dd>
+        <dt><kbd>F6</kbd></dt><dd>Pasar a crédito</dd>
+        <dt><kbd>F7</kbd></dt><dd>Emitir tiquete electrónico</dd>
+        <dt><kbd>F8</kbd></dt><dd>Emitir factura electrónica</dd>
+        <dt><kbd>F9</kbd></dt><dd>Imprimir recibo</dd>
+        <dt><kbd>Esc</kbd></dt><dd>Cerrar la venta</dd>
+      </dl>
+      <h3 class="subt">En entradas, órdenes, ajustes y demás ventanas</h3>
+      <dl class="atajos">
+        <dt><kbd>F2</kbd></dt><dd>Buscar producto</dd>
+        <dt><kbd>F4</kbd></dt><dd>Guardar</dd>
+      </dl>
+      <p class="ayuda">F5 sigue siendo recargar. F10 no se usa porque en Windows abre el menú del programa. Los atajos funcionan en el programa de escritorio y en el navegador de la compu.</p>
+      <div class="dlg__btns"><button type="button" class="btn btn--negro" data-cerrar-dlg>Entendido</button></div>
+    </div>
   </dialog>
 
   <!-- Pago a proveedor -->

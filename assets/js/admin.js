@@ -661,6 +661,59 @@
     n.focus(); n.click();
   });
 
+  // ---------- atajos con las teclas F ----------
+  // Sin ventana abierta: F1 nueva venta · F2 buscar · F3 nuevo (lo de la pestaña) · F4 caja · F6…F9 pestañas.
+  // En una venta: F2 producto · F3 cliente · F4 cobrar · F6 crédito · F7 tiquete · F8 factura · F9 imprimir.
+  // En otra ventana: F2 buscar producto · F4 guardar. F5, F10 (en Windows abre el menú), F11 y F12 no se tocan.
+  const ATAJO_PESTANA = { F4: "tabCaja", F6: "tabVen", F7: "tabProd", F8: "tabInv", F9: "tabCom" };
+  const ATAJO_BUSCAR = { tVen: "#vBuscar", tProf: "#pfBuscar", tCred: "#credBuscar", tComp: "#compBuscar", tBit: "#bitBuscar",
+                         tRep: "#ganBuscar", tProd: "#aBuscar", tInv: "#invProdQ", tCom: "#provBuscar" };
+  const ATAJO_NUEVO = { tVen: ["#btnNuevaVenta"], tProf: ["#btnNuevaProforma"], tCred: ["#btnNuevoCliente"], tProd: ["#btnNuevoProd"],
+                        tInv: ["#btnNuevaEntrada"], tCom: ["#btnNuevaOrden", "#btnNuevoProv"] };
+  const ATAJO_VENTA = { F2: "#agregarItemQ", F4: "#formPago [name=monto]", F7: "#btnFETiquete", F8: "#btnFEFactura", F9: "#btnImprimir" };
+  const seVe = (el) => !!el && !el.disabled && el.getClientRects().length > 0 && !el.closest("[hidden]");
+  function usarAtajo(el) {
+    if (!seVe(el)) return false;
+    if (el.matches("input, textarea, select")) { el.focus(); el.select?.(); el.scrollIntoView({ block: "center", behavior: "smooth" }); }
+    else el.click();
+    return true;
+  }
+  document.addEventListener("keydown", (e) => {
+    if (!/^F([1-4]|[6-9])$/.test(e.key) || e.ctrlKey || e.altKey || e.metaKey || $("#vPanel").hidden) return;
+    const dlgs = $$("dialog[open]"), dlg = dlgs[dlgs.length - 1];
+    let hecho = false;
+    if (dlg?.id === "dlgVenta") {
+      if (e.key === "F3") hecho = usarAtajo(V?.cond === "credito" && seVe($("#cliCreditoQ")) ? $("#cliCreditoQ") : $("#formVenta [name=cliente_nombre]"));
+      else if (e.key === "F6") hecho = usarAtajo($('#ventaCondicion [data-cond="credito"]'));
+      else if (e.key === "F1") { toast("Ya hay una venta abierta: ciérrela o póngala en espera."); hecho = true; }
+      else if (ATAJO_VENTA[e.key]) hecho = usarAtajo($(ATAJO_VENTA[e.key]));
+    } else if (dlg) {
+      if (e.key === "F2") hecho = usarAtajo([...dlg.querySelectorAll('input[type="search"]')].find(seVe));
+      else if (e.key === "F4") hecho = usarAtajo([...dlg.querySelectorAll('button[type="submit"]')].find(seVe));
+    } else {
+      const panel = $$('[role="tabpanel"]').find((p) => !p.hidden);
+      if (e.key === "F1") hecho = !$("#tabVen").hidden && usarAtajo($("#btnNuevaVenta"));
+      else if (e.key === "F2") hecho = usarAtajo($(ATAJO_BUSCAR[panel?.id] || "#_") || [...(panel?.querySelectorAll('input[type="search"]') || [])].find(seVe));
+      else if (e.key === "F3") hecho = (ATAJO_NUEVO[panel?.id] || []).some((s) => usarAtajo($(s)));
+      else if (ATAJO_PESTANA[e.key]) { const t = $("#" + ATAJO_PESTANA[e.key]); if (t && !t.hidden) { t.click(); t.focus(); hecho = true; } }
+    }
+    if (hecho) e.preventDefault();
+    else if (e.key === "F1" || e.key === "F3" || e.key === "F7") e.preventDefault();   // que el navegador no abra su ayuda, su buscador ni el cursor de texto
+  });
+  // la tecla se ve en los botones (solo en compus con teclado y mouse)
+  if (matchMedia("(pointer: fine)").matches) {
+    const marcas = [["#btnNuevaVenta", "F1"], ["#agregarItemQ", "F2"], ["#btnGuardarPago", "F4"], ["#btnFETiquete", "F7"], ["#btnFEFactura", "F8"],
+                    ["#btnImprimir", "F9"], ['#ventaCondicion [data-cond="credito"]', "F6"], ["#tabCaja", "F4"],
+                    ["#tabVen", "F6"], ["#tabProd", "F7"], ["#tabInv", "F8"], ["#tabCom", "F9"]];
+    for (const [sel, k] of marcas) {
+      const el = $(sel); if (!el) continue;
+      if (el.matches("input")) { el.placeholder = `${el.placeholder} (${k})`; continue; }
+      el.title = (el.title ? el.title + " " : "") + `(${k})`;
+      if (!el.matches(".icono-btn")) el.insertAdjacentHTML("beforeend", ` <kbd class="atajo">${k}</kbd>`);
+    }
+  }
+  $("#btnAtajos").addEventListener("click", () => $("#dlgAtajos").showModal());
+
   // ---------- CATEGORÍAS ----------
   async function cargarCategorias() {
     const { data, error } = await consulta("categorias", db.from("categorias").select("*").order("orden"));

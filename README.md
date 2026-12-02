@@ -351,6 +351,12 @@ Pestaña **Compras** (administrador o empleado con permiso *Compras y proveedore
 - Una **nota de crédito** rechazada se reemplaza igual: con **Anular con nota de crédito** de nuevo o, en una devolución, con **Hacer la nota de crédito de reemplazo**.
 - Arriba de **Pedidos y ventas** sale un aviso rojo con todos los comprobantes rechazados que todavía no tienen reemplazo; al tocarlos abre la venta.
 
+**Atajos del teclado:** en el panel (programa de escritorio o navegador de la compu), botón **Atajos** arriba.
+- En cualquier pestaña: **F1** nueva venta · **F2** buscar · **F3** nuevo (cliente, producto, entrada, orden… según la pestaña) · **F4** Caja · **F6** Ventas · **F7** Productos · **F8** Inventario · **F9** Compras.
+- Con una venta abierta: **F2** agregar producto · **F3** cliente · **F4** cobrar (Enter cobra) · **F6** crédito · **F7** tiquete · **F8** factura · **F9** imprimir · **Esc** cerrar.
+- En las demás ventanas: **F2** buscar producto · **F4** guardar.
+- F5 sigue recargando; F10 no se usa (en Windows abre el menú del programa).
+
 ## Lista para dejar Moriah (v21)
 
 **Datos del negocio → Lista para dejar Moriah → Revisar ahora.** El panel revisa solo: archivos SQL, administrador y empleados, permisos delicados sin código del celular, datos del negocio, productos sin precio, sin CABYS o sin existencia, saldos de crédito, si ya se cerró una caja, la facturación (emisor, un comprobante aceptado, producción), comprobantes sin terminar, facturas de proveedores sin contestar, compras vencidas y el último respaldo. Lo que no se puede revisar solo (apagar registros nuevos, revocar la llave secreta, impresora, prueba con Marvin, importar Moriah el día del cambio, credenciales de producción, contador) sale como casillas para marcar a mano.
