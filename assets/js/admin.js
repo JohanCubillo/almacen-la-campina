@@ -609,8 +609,18 @@
   }
   let pedirInstalar = null;
   const yaInstalado = () => matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: window-controls-overlay)").matches;
+  // En una compu con Windows el botón baja el programa de escritorio (.exe: copia local, impresora, sin internet).
+  // En celulares y otras compus instala la app de la página. Dentro del programa no sale.
+  const EXE_URL = "https://github.com/JohanCubillo/almacen-la-campina/releases/latest/download/LaCampina-Setup.exe";
+  const darExe = /Windows/i.test(navigator.userAgent) && !window.lcEscritorio;
+  if (darExe) {
+    $("#btnInstalar").textContent = "Instalar programa";
+    $("#btnInstalar").title = "Baja el programa de escritorio para Windows (LaCampina-Setup.exe)";
+    $("#btnInstalar").hidden = false;
+  }
   addEventListener("beforeinstallprompt", (e) => {
     e.preventDefault();
+    if (darExe || window.lcEscritorio) return;
     pedirInstalar = e;
     $("#btnInstalar").hidden = yaInstalado();
   });
@@ -620,6 +630,11 @@
     toast("Listo: el panel quedó instalado. Ábralo desde el ícono del escritorio o del menú Inicio.");
   });
   $("#btnInstalar").addEventListener("click", async () => {
+    if (darExe) {
+      location.href = EXE_URL;
+      toast("Se está bajando el programa. Ábralo al terminar; si Windows avisa, toque “Más información” → “Ejecutar de todas formas”.");
+      return;
+    }
     if (!pedirInstalar) return;
     pedirInstalar.prompt();
     const r = await pedirInstalar.userChoice.catch(() => null);
