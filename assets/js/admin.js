@@ -574,6 +574,8 @@
     addEventListener("online", estadoRedPanel);
     addEventListener("offline", estadoRedPanel);
     latido();
+    revisarVersion();
+    setInterval(revisarVersion, 5 * 60 * 1000);
     vigilarProductos();
     estadoRedPanel();
     prepararFESinRed();
@@ -708,6 +710,33 @@
     const tabs = $$(".pestana").filter((t) => !t.hidden), i = tabs.indexOf(document.activeElement);
     const n = tabs[(i + (["ArrowRight", "ArrowDown"].includes(e.key) ? 1 : tabs.length - 1)) % tabs.length];
     n.focus(); n.click();
+  });
+
+
+  // ---------- aviso de versión nueva del panel ----------
+  // Cada 5 minutos se pregunta (sin bajar nada) si cambiaron los archivos del panel en la página.
+  // Si cambiaron, sale un aviso para actualizar; no se recarga solo para no cortar una venta.
+  const ARCH_PANEL = ["admin.html", "assets/js/admin.js", "assets/js/config.js", "assets/css/admin.css"];
+  let firmaPanel = null;
+  async function firmaArchivos() {
+    const partes = await Promise.all(ARCH_PANEL.map(async (a) => {
+      const r = await fetch(a, { method: "HEAD", cache: "no-store" });
+      if (!r.ok) throw new Error("sin respuesta");
+      return r.headers.get("etag") || r.headers.get("last-modified") || "";
+    }));
+    return partes.join("|");
+  }
+  async function revisarVersion() {
+    if (document.hidden || !enLinea()) return;
+    let f;
+    try { f = await firmaArchivos(); } catch { return; }
+    if (!f.replace(/\|/g, "")) return;                       // el servidor no da cómo comparar
+    if (firmaPanel === null) { firmaPanel = f; return; }
+    if (f !== firmaPanel) $("#avisoVersion").hidden = false;
+  }
+  $("#btnActualizarPanel").addEventListener("click", async () => {
+    if ($("#dlgVenta").open && V?.dirty && !await preguntar("Hay una venta abierta sin guardar. Si actualiza ahora se pierden los cambios. ¿Actualizar igual?", { peligro: true, si: "Actualizar" })) return;
+    location.reload();
   });
 
   // ---------- atajos con las teclas F ----------
