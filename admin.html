@@ -141,6 +141,7 @@
             <button type="button" class="btn btn--negro btn--sm" id="btnNuevaVenta">Nueva venta</button>
           </div>
         </div>
+        <div class="aviso-rech" id="feRechazados" role="alert" hidden></div>
         <div class="espera" id="ventasEspera" hidden aria-label="Ventas en espera"></div>
         <dl class="cifras" id="cifrasVentas"></dl>
         <div class="segmentos" role="radiogroup" aria-label="Filtrar ventas" id="filtroVentas">
@@ -1577,6 +1578,7 @@
           <p class="ayuda" id="feAlCobrarTxt"></p>
           <button type="button" class="btn btn--sm btn--linea" id="btnFEPideFactura">El cliente pide factura</button>
         </div>
+        <p class="msg msg--error" id="feReemplazoInfo" hidden></p>
         <div class="form-linea__btns" id="feEmitir">
           <button type="button" class="btn btn--sm btn--negro" id="btnFETiquete">Emitir tiquete</button>
           <button type="button" class="btn btn--sm btn--linea" id="btnFEFactura">Emitir factura</button>

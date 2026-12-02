@@ -44,6 +44,7 @@ const cabeceras = (origen: string | null) => ({
   "Content-Type": "application/json; charset=utf-8",
 });
 const COLS = "id,pedido_id,tipo,ambiente,clave,consecutivo,fecha_emision,receptor,total,impuesto,estado,detalle,referencia_id,anulado,intentos,created_at,updated_at";
+const COLS_V40 = COLS + ",reemplaza_id";
 
 function secretos() {
   const p12 = Deno.env.get("HACIENDA_P12_BASE64") || "";
@@ -364,8 +365,27 @@ Deno.serve(async (req) => {
     }
 
     async function devolver(id: number) {
-      const { data } = await db.from("fe_documentos").select(COLS).eq("id", id).single();
-      return resp({ ok: true, documento: data });
+      let r = await db.from("fe_documentos").select(COLS_V40).eq("id", id).single();
+      if (r.error?.code === "42703") r = await db.from("fe_documentos").select(COLS).eq("id", id).single();   // base sin v40
+      return resp({ ok: true, documento: r.data });
+    }
+
+    // Comprobante rechazado por Hacienda que todavía no tiene reemplazo (v40).
+    // El nuevo lo cita con el código 16; sin v40 en la base se sigue como antes, sin la referencia.
+    async function rechazadoSinReemplazo(f: { pedidoId?: number; tipos: string[]; referenciaId?: number; parcial?: boolean }) {
+      let q = db.from("fe_documentos").select("id,clave,datos").eq("ambiente", em!.ambiente).eq("estado", "rechazado")
+        .in("tipo", f.tipos).order("id", { ascending: false }).limit(20);
+      if (f.pedidoId) q = q.eq("pedido_id", f.pedidoId);
+      if (f.referenciaId) q = q.eq("referencia_id", f.referenciaId);
+      if (f.parcial !== undefined) q = q.eq("parcial", f.parcial);
+      const { data } = await q;
+      if (!data?.length) return null;
+      const { data: ya, error } = await db.from("fe_documentos").select("reemplaza_id").in("reemplaza_id", data.map((d: { id: number }) => d.id));
+      if (error) return null;                                                    // base sin v40
+      const usados = new Set((ya || []).map((x: { reemplaza_id: number }) => x.reemplaza_id));
+      const r = (data as { id: number; clave: string; datos: Record<string, unknown> }[]).find((d) => !usados.has(d.id));
+      const fecha = String(r?.datos?.fechaEmision || "");
+      return r && fecha ? { id: r.id, clave: r.clave, fechaEmision: fecha } : null;
     }
 
     async function guardarFirmado(c: ReturnType<typeof armarComprobante>, firmado: string, pedidoId: number, receptor: unknown, referenciaId: number | null,
@@ -445,13 +465,15 @@ Deno.serve(async (req) => {
       if (ya) return await devolver(ya.id);
       const { lineas, pagos, receptor } = await datosVenta(pedidoId, tipo);
       const dias = Number(b.credito_dias || 0);
+      // si Hacienda rechazó el anterior, este lo sustituye (código 16)
+      const reemplaza = await rechazadoSinReemplazo({ pedidoId, tipos: ["01", "04"] });
       // primero se arma y valida; el número se reserva solo si todo está bien
-      armarComprobante({ tipo, numero: 1, emisor: em, lineas, pagos, receptor, credito: dias ? { dias } : null });
+      armarComprobante({ tipo, numero: 1, emisor: em, lineas, pagos, receptor, credito: dias ? { dias } : null, reemplaza });
       const { data: numero, error: eN } = await db.rpc("fe_reservar", { p_ambiente: em.ambiente, p_tipo: tipo, p_sucursal: em.sucursal, p_terminal: em.terminal });
       if (eN) throw eN;
-      const c = armarComprobante({ tipo, numero: Number(numero), emisor: em, lineas, pagos, receptor, credito: dias ? { dias } : null });
+      const c = armarComprobante({ tipo, numero: Number(numero), emisor: em, lineas, pagos, receptor, credito: dias ? { dias } : null, reemplaza });
       const firmado = await firmar(c.xml, s.p12!, s.pin);
-      const doc = await guardarFirmado(c, firmado, pedidoId, receptor, null);
+      const doc = await guardarFirmado(c, firmado, pedidoId, receptor, null, reemplaza ? { reemplaza_id: reemplaza.id } : {});
       if (tipo === "01") await db.from("facturas").update({ clave: c.clave, consecutivo: c.consecutivo, estado: "enviada" }).eq("pedido_id", pedidoId);
       await enviarYConsultar(doc);
       return await devolver(doc.id);
@@ -523,7 +545,14 @@ Deno.serve(async (req) => {
       if (!(devId > 0)) return resp({ ok: false, error: "Falta la devolución." }, 400);
       const { data: dv, error: eV } = await db.from("devoluciones").select("id,pedido_id,motivo,metodo,fe_documento_id").eq("id", devId).single();
       if (eV) throw eV;
-      if (dv.fe_documento_id) return await devolver(dv.fe_documento_id);           // ya se hizo: no se repite
+      // ya se hizo: no se repite, salvo que Hacienda la haya rechazado (entonces va otra que la sustituye)
+      let reemplaza: { id: number; clave: string; fechaEmision: string } | null = null;
+      if (dv.fe_documento_id) {
+        const { data: ant } = await db.from("fe_documentos").select("id,clave,estado,datos").eq("id", dv.fe_documento_id).single();
+        if (ant?.estado !== "rechazado") return await devolver(dv.fe_documento_id);
+        const f = String(ant.datos?.fechaEmision || "");
+        reemplaza = f ? { id: ant.id, clave: ant.clave, fechaEmision: f } : null;
+      }
       const { data: orig } = await db.from("fe_documentos").select("id,clave,tipo,estado,anulado,fecha_emision,datos,pedido_id")
         .eq("pedido_id", dv.pedido_id).eq("ambiente", em.ambiente).in("tipo", ["01", "04"]).neq("estado", "rechazado").eq("anulado", false)
         .order("id", { ascending: false }).limit(1).maybeSingle();
@@ -537,12 +566,12 @@ Deno.serve(async (req) => {
       if (renglones.some((r) => r.indice < 0)) throw new ErrorComprobante("Un producto devuelto no está en el comprobante.");
       const { data: p } = await db.from("pedidos").select("cliente_nombre").eq("id", dv.pedido_id).single();
       const original = { tipo: orig.tipo, clave: orig.clave, fechaEmision: orig.datos.fechaEmision as string, doc: orig.datos };
-      armarNotaCreditoParcial({ numero: 1, emisor: em, original, renglones, motivo: dv.motivo, metodo: dv.metodo, nombreCliente: p?.cliente_nombre });
+      armarNotaCreditoParcial({ numero: 1, emisor: em, original, renglones, motivo: dv.motivo, metodo: dv.metodo, nombreCliente: p?.cliente_nombre, reemplaza });
       const { data: numero, error: eN } = await db.rpc("fe_reservar", { p_ambiente: em.ambiente, p_tipo: "03", p_sucursal: em.sucursal, p_terminal: em.terminal });
       if (eN) throw eN;
-      const c = armarNotaCreditoParcial({ numero: Number(numero), emisor: em, original, renglones, motivo: dv.motivo, metodo: dv.metodo, nombreCliente: p?.cliente_nombre });
+      const c = armarNotaCreditoParcial({ numero: Number(numero), emisor: em, original, renglones, motivo: dv.motivo, metodo: dv.metodo, nombreCliente: p?.cliente_nombre, reemplaza });
       const firmado = await firmar(c.xml, s.p12!, s.pin);
-      const nc = await guardarFirmado(c, firmado, dv.pedido_id, c.doc.receptor, orig.id, { parcial: true });
+      const nc = await guardarFirmado(c, firmado, dv.pedido_id, c.doc.receptor, orig.id, { parcial: true, ...(reemplaza ? { reemplaza_id: reemplaza.id } : {}) });
       await db.from("devoluciones").update({ fe_documento_id: nc.id }).eq("id", dv.id);
       await enviarYConsultar(nc);
       return await devolver(nc.id);
@@ -580,12 +609,13 @@ Deno.serve(async (req) => {
       if (ncYa) return await devolver(ncYa.id);
       const { data: p } = await db.from("pedidos").select("cliente_nombre").eq("id", doc.pedido_id).single();
       const original = { tipo: doc.tipo, clave: doc.clave, fechaEmision: doc.datos.fechaEmision as string, doc: doc.datos };
-      armarNotaCredito({ numero: 1, emisor: em, original, motivo: String(b.motivo || ""), nombreCliente: p?.cliente_nombre });
+      const reemplaza = await rechazadoSinReemplazo({ tipos: ["03"], referenciaId: doc.id, parcial: false });   // nota anterior rechazada
+      armarNotaCredito({ numero: 1, emisor: em, original, motivo: String(b.motivo || ""), nombreCliente: p?.cliente_nombre, reemplaza });
       const { data: numero, error: eN } = await db.rpc("fe_reservar", { p_ambiente: em.ambiente, p_tipo: "03", p_sucursal: em.sucursal, p_terminal: em.terminal });
       if (eN) throw eN;
-      const c = armarNotaCredito({ numero: Number(numero), emisor: em, original, motivo: String(b.motivo || ""), nombreCliente: p?.cliente_nombre });
+      const c = armarNotaCredito({ numero: Number(numero), emisor: em, original, motivo: String(b.motivo || ""), nombreCliente: p?.cliente_nombre, reemplaza });
       const firmado = await firmar(c.xml, s.p12!, s.pin);
-      const nc = await guardarFirmado(c, firmado, doc.pedido_id, c.doc.receptor, doc.id);
+      const nc = await guardarFirmado(c, firmado, doc.pedido_id, c.doc.receptor, doc.id, reemplaza ? { reemplaza_id: reemplaza.id } : {});
       await enviarYConsultar(nc);
       return await devolver(nc.id);
     }
