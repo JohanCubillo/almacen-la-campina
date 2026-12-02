@@ -306,9 +306,13 @@
       usadas.push(c.id);
       const prods = S.productos.filter((p) => p.categoria_id === c.id);
       const conFoto = prods.filter((p) => p.imagen_url).sort((a, b) => (b.destacado === true) - (a.destacado === true));
-      const conPrecio = prods.filter((p) => precioDe(p) > 0).sort((a, b) => precioDe(a) - precioDe(b));
-      const min = conPrecio[0];
-      const nombres = prods.slice(0, 3).map((p) => p.nombre.split(/[(,]/)[0].trim());
+      // la vitrina: los destacados y los que tienen foto primero; el "Desde" es el más barato de ESOS,
+      // no el de toda la categoría (si no, un tornillo de ₡6 sale como precio de "Herramientas eléctricas")
+      const vitrina = prods.filter((p) => precioDe(p) > 0)
+        .sort((a, b) => (b.destacado === true) - (a.destacado === true) || (!!b.imagen_url) - (!!a.imagen_url)).slice(0, 3);
+      const muestra = vitrina.length ? vitrina : prods.slice(0, 3);
+      const min = vitrina.slice().sort((a, b) => precioDe(a) - precioDe(b))[0];
+      const nombres = muestra.map((p) => p.nombre.split(/[(,]/)[0].trim());
       return `<article class="promo${i === 0 ? " promo--oscura" : ""}">
         <div class="promo__txt">
           <h3>${U.esc(c.nombre)}</h3>
