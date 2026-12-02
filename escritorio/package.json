@@ -1,7 +1,7 @@
 {
   "name": "la-campina-escritorio",
   "productName": "La Campiña",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "Panel de Almacén La Campiña como programa de Windows (imprime directo a la impresora).",
   "author": "Almacén La Campiña",
   "private": true,
