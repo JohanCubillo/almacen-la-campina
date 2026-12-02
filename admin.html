@@ -565,6 +565,16 @@
               <textarea name="condiciones_credito" rows="8" maxlength="2000" placeholder="1. Esta factura devengará intereses del ...% mensual después de la fecha de vencimiento.&#10;2. No se aceptan devoluciones después de ... días.&#10;3. Cuentas para depósito: ..."></textarea></label>
             <p class="ayuda">Sale en el recibo impreso y en el PDF de la factura de cada venta a crédito, con líneas para Nombre, Firma y N.º de cédula de quien recibe. Cada factura guarda el texto del día en que se hizo.</p>
           </fieldset>
+          <fieldset id="boxInteres" hidden>
+            <legend>Interés por mora</legend>
+            <label class="check"><input type="checkbox" name="interes_mora_activo" /> Calcular el interés de las ventas a crédito vencidas</label>
+            <div class="dos">
+              <label>Porcentaje mensual %<input name="interes_mora_pct" type="number" min="0.01" max="10" step="0.01" inputmode="decimal" placeholder="Ej: 2" /></label>
+              <label>Días de gracia después del vencimiento<input name="interes_mora_gracia" type="number" min="0" max="365" step="1" inputmode="numeric" value="0" /></label>
+            </div>
+            <p class="ayuda" id="interesAyuda">Interés simple, día por día, solo sobre lo que se debe después del vencimiento; cada abono lo baja desde ese día. <b>Solo se muestra</b> en Crédito y en el mensaje de cobro: no cambia lo que debe el cliente. Pregunte el porcentaje a la contadora.</p>
+            <p class="msg msg--error" id="interesTope" hidden></p>
+          </fieldset>
           <button class="btn btn--negro" type="submit">Guardar datos</button>
           <p class="msg" id="ajMsg" role="status"></p>
         </form>
