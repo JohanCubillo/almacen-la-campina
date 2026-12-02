@@ -830,3 +830,8 @@ kbd.atajo { font: 600 .68em/1 ui-monospace, monospace; padding: .15em .35em; mar
 dl.atajos { display: grid; grid-template-columns: auto 1fr; gap: .35rem .9rem; margin: .25rem 0 .9rem; align-items: center; }
 dl.atajos dt { margin: 0; } dl.atajos dd { margin: 0; }
 dl.atajos kbd { font: 700 .85rem/1 ui-monospace, monospace; padding: .25em .5em; border-radius: 6px; border: 1px solid #bbb; border-bottom-width: 3px; background: #fafafa; }
+
+/* aviso de versión nueva */
+.aviso-version { position: sticky; top: 0; z-index: 60; display: flex; gap: .75rem; align-items: center; justify-content: center; flex-wrap: wrap;
+  padding: .5rem 1rem; background: #fff4c2; border-bottom: 1px solid #e6c84a; font-weight: 600; }
+.aviso-version[hidden] { display: none; }
