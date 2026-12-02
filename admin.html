@@ -465,11 +465,13 @@
           <div class="barra-herr__der">
             <button type="button" class="btn btn--linea btn--sm v25" id="btnNuevaFEC" title="Para cuando le compra a alguien que no factura">Factura de compra</button>
             <button type="button" class="btn btn--linea btn--sm" id="btnNuevoProv">Nuevo proveedor</button>
+            <button type="button" class="btn btn--linea btn--sm v39" id="btnNuevaOrden">Nueva orden de compra</button>
             <label class="btn btn--negro btn--sm" id="btnSubirXml">Subir factura del proveedor (XML)<input type="file" id="xmlRecibido" accept=".xml,text/xml,application/xml" multiple hidden /></label>
           </div>
         </div>
         <div class="segmentos segmentos--sm" role="radiogroup" aria-label="Ver" id="comVista">
           <button type="button" role="radio" aria-checked="true" data-cv="pagar">Por pagar</button>
+          <button type="button" role="radio" aria-checked="false" data-cv="ordenes" class="v39">Órdenes de compra <span class="badge" id="badgeOrdenes" hidden></span></button>
           <button type="button" role="radio" aria-checked="false" data-cv="recibidas">Facturas recibidas <span class="badge badge--amarillo" id="badgeRecib" hidden></span></button>
           <button type="button" role="radio" aria-checked="false" data-cv="proveedores">Proveedores</button>
           <button type="button" role="radio" aria-checked="false" data-cv="pagos">Pagos hechos</button>
@@ -477,6 +479,15 @@
         <div id="comPagar">
           <p class="resumen-linea" id="comPagarRes"></p>
           <ul id="listaPorPagar" class="filas"></ul>
+        </div>
+        <div id="comOrdenes" hidden>
+          <p class="ayuda">El pedido que se le hace al proveedor. Se imprime o se manda por WhatsApp; cuando llega la mercadería, <b>Hacer la entrada</b> la suma al inventario con los productos de la orden.</p>
+          <div class="segmentos segmentos--sm" role="radiogroup" aria-label="Órdenes" id="ordFiltro">
+            <button type="button" role="radio" aria-checked="true" data-of="pendiente">Pendientes</button>
+            <button type="button" role="radio" aria-checked="false" data-of="recibida">Recibidas</button>
+            <button type="button" role="radio" aria-checked="false" data-of="anulada">Anuladas</button>
+          </div>
+          <ul id="listaOrdenes" class="filas"></ul>
         </div>
         <div id="comRecibidas" hidden>
           <p class="ayuda">Las facturas electrónicas que le mandan los proveedores llegan al correo como un archivo <b>.xml</b>. Súbalo aquí para aceptarlo o rechazarlo ante Hacienda (así el IVA cuenta como crédito) y para hacer la entrada de mercadería con sus productos.</p>
@@ -1113,6 +1124,69 @@
       <div class="dlg__btns">
         <button type="button" class="btn btn--linea" data-cerrar-dlg>Cancelar</button>
         <button type="submit" class="btn btn--negro">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Compras a un proveedor (v39) -->
+  <dialog id="dlgProvHist" class="dlg dlg--ancho" aria-labelledby="phTitulo">
+    <div class="dlg__form">
+      <div class="dlg__cab">
+        <h2 id="phTitulo">Compras al proveedor</h2>
+        <button type="button" class="cerrar-x" data-cerrar-dlg aria-label="Cerrar">✕</button>
+      </div>
+      <p class="resumen-linea" id="phInfo"></p>
+      <div class="tres">
+        <label>Desde<input type="date" id="phDesde" /></label>
+        <label>Hasta<input type="date" id="phHasta" /></label>
+        <label>Buscar producto<input type="search" id="phBuscar" maxlength="60" placeholder="Nombre o código" autocomplete="off" /></label>
+      </div>
+      <div class="segmentos segmentos--sm" role="radiogroup" aria-label="Ver" id="phVista">
+        <button type="button" role="radio" aria-checked="true" data-pv="facturas">Facturas</button>
+        <button type="button" role="radio" aria-checked="false" data-pv="productos">Todas las líneas</button>
+      </div>
+      <p class="resumen-linea" id="phRes"></p>
+      <div id="phFacturas"></div>
+      <div class="items-wrap" id="phProductos" hidden>
+        <table class="items">
+          <thead><tr><th>Fecha</th><th>Factura</th><th>Producto</th><th class="num">Cant.</th><th class="num">Costo unit.</th><th class="num">Hay hoy</th></tr></thead>
+          <tbody id="phLineas"></tbody>
+        </table>
+      </div>
+      <div class="dlg__btns">
+        <button type="button" class="btn btn--linea" id="btnPhCsv">Descargar Excel (CSV)</button>
+        <button type="button" class="btn btn--linea" id="btnPhOrden">Nueva orden a este proveedor</button>
+        <button type="button" class="btn btn--negro" data-cerrar-dlg>Cerrar</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Orden de compra (v39) -->
+  <dialog id="dlgOrden" class="dlg dlg--ancho" aria-labelledby="ordTitulo">
+    <form id="formOrden" class="dlg__form" novalidate>
+      <h2 id="ordTitulo">Orden de compra</h2>
+      <input type="hidden" name="id" />
+      <div class="dos">
+        <label>Proveedor<input name="proveedor" maxlength="100" autocomplete="off" list="dlProveedores" required /></label>
+        <label>Nota para el proveedor<input name="nota" maxlength="300" placeholder="Opcional: entrega, forma de pago…" /></label>
+      </div>
+      <div class="buscar-item">
+        <input id="ordBuscar" type="search" placeholder="Agregar producto: nombre, código o lector de barras…" maxlength="60" autocomplete="off" aria-label="Agregar producto a la orden" />
+        <ul id="ordRes" class="buscar-item__res" hidden></ul>
+      </div>
+      <p><button type="button" class="enlace" id="btnOrdAgotados">Agregar lo que se le compra a este proveedor y está agotado</button></p>
+      <div class="items-wrap">
+        <table class="items">
+          <thead><tr><th>Descripción</th><th class="num">Hay</th><th class="num">Pedir</th><th class="num">Costo aprox. ₡</th><th class="num">Subtotal</th><th><span class="sr">Quitar</span></th></tr></thead>
+          <tbody id="ordFilas"></tbody>
+          <tfoot><tr><td colspan="4"><b>Total aproximado</b></td><td class="num" id="ordTotal"></td><td></td></tr></tfoot>
+        </table>
+      </div>
+      <p class="ayuda">El costo es opcional (con IVA, el último que se pagó). La orden no cambia el inventario: eso pasa cuando llega la mercadería y se hace la entrada.</p>
+      <p class="msg" id="ordMsg" role="status"></p>
+      <div class="dlg__btns">
+        <button type="button" class="btn btn--linea" data-cerrar-dlg>Cancelar</button>
+        <button type="submit" class="btn btn--negro" id="btnGuardarOrden">Guardar orden</button>
       </div>
     </form>
   </dialog>

@@ -124,6 +124,7 @@
   let V32 = false;         // PIN al cobrar por empleado (v32_pin_cobro.sql)
   let MI_PIN = null;       // { pide, sal, hash } de quien entró: el PIN se revisa aquí si no hay internet
   let PINES = {};          // administrador: user_id → { pide, tiene }
+  let V39 = false;         // órdenes de compra e historial por proveedor (v39_proveedores_ordenes.sql)
   let V25 = false;         // factura electrónica de compra (v25_factura_compra.sql)         // precio 2 y descuento por cliente (v24_precios_cliente.sql)         // devoluciones parciales (v23_devoluciones.sql)         // exoneración de IVA en ventas (v22_exoneracion.sql)
   // pestañas y pantallas: sin v17 todos los del panel las ven, como antes
   const soyAdministrador = () => !ACCESO || ACCESO.rol === "administrador";
@@ -437,7 +438,7 @@
     } else {
       // todas las preguntas a la base salen juntas (antes iban una por una y sumaban segundos)
       const probar = (q) => Promise.resolve(q).then((x) => x, (e) => ({ error: e }));
-      const [r, r9, r10, r11, r12, r13, r14, r15, r16, r18, r19, r21, r22, r23, r24, r25, r27, r28, r29, r30, r31, r32] = await Promise.all([
+      const [r, r9, r10, r11, r12, r13, r14, r15, r16, r18, r19, r21, r22, r23, r24, r25, r27, r28, r29, r30, r31, r32, r39] = await Promise.all([
         probar(db.from("avisos").select("id").limit(1)),
         probar(db.from("productos").select("codigo").limit(1)),
         probar(db.from("fe_emisor").select("*").eq("id", 1).maybeSingle()),
@@ -460,6 +461,7 @@
         esAdministradorReal() ? probar(db.from("respaldos_nube").select("id,fecha,ok,archivo,bytes,detalle").order("id", { ascending: false }).limit(20)) : { error: true },
         probar(db.from("proformas").select("id").limit(1)),
         probar(db.rpc("mi_pin")),
+        probar(db.from("ordenes_compra").select("id").limit(1)),
         cargarCategorias()
       ]);
       V4 = r.error && U.esErrorRed(r.error) ? !!copia.leer().v4 : !r.error;
@@ -473,6 +475,7 @@
       if (r27.error && U.esErrorRed(r27.error)) { V27 = !!copia.leer().v27; COBRO_ADMIN = !!copia.leer().cobro_admin; }
       else { V27 = !r27.error; COBRO_ADMIN = V27 && !!r27.data?.solo_admin; copia.poner("v27", V27); copia.poner("cobro_admin", COBRO_ADMIN); }
       V29 = !r29.error;
+      V39 = !r39.error;
       V30 = !r30.error;
       if (r31.error && U.esErrorRed(r31.error)) V31 = !!copia.leer().v31;
       else { V31 = !r31.error; copia.poner("v31", V31); }
@@ -495,6 +498,7 @@
     document.documentElement.classList.toggle("sin-v21", !V21);
     document.documentElement.classList.toggle("sin-v24", !V24);
     document.documentElement.classList.toggle("sin-v31", !V31);
+    document.documentElement.classList.toggle("sin-v39", !V39);
     document.documentElement.classList.toggle("sin-v25", !(V25 && V10 && !!FE?.activo));
     $("#tabCom").hidden = !V21;
     // formas de pago de v18: sin la base nueva no se ofrecen; lo abonado en Moriah solo lo anota el administrador
@@ -533,6 +537,7 @@
     terminarCarga();
     if (puede("preguntas")) cargarPreguntas();
     if (V21 && puede("compras")) contarRecibidos();
+    if (V39) contarOrdenes();
     addEventListener("online", estadoRedPanel);
     addEventListener("offline", estadoRedPanel);
     vigilarProductos();
@@ -4703,6 +4708,7 @@
 
   // nueva entrada de mercadería
   const ENT = new Map();      // id → { p, cant, costo, precio }
+  let ENT_ORDEN = null;       // orden de compra con la que se hizo la entrada (v39)
   const numOk = (v) => v === "" || /^[0-9]{1,10}(\.[0-9]{1,2})?$/.test(String(v).trim());
   function totalesEntrada() {
     const filas = [...ENT.values()];
@@ -4747,6 +4753,7 @@
     ENT.clear(); $("#formEntrada").reset();
     $("#formEntrada").fecha.value = hoyCR(); $("#formEntrada").fecha.max = hoyCR();
     $("#formEntrada").recibido_id.value = "";
+    ENT_ORDEN = null;
     $("#entRef").hidden = true; $("#entRefLineas").innerHTML = "";
     $("#entMsg").textContent = ""; $("#entMsg").className = "msg";
     condicionEntrada();
@@ -4812,6 +4819,11 @@
     if (error) { msg.className = "msg msg--error"; msg.textContent = errTxt(error); b.disabled = false; return; }
     ENT.clear();
     $("#dlgEntrada").close();
+    if (ENT_ORDEN) {
+      const { error: eO } = await db.rpc("orden_recibida", { p_id: ENT_ORDEN, p_entrada_id: data.id });
+      if (eO) toast(`La entrada se guardó, pero la orden N.º ${ENT_ORDEN} no se pudo marcar como recibida: ${errTxt(eO)}`, true);
+      ENT_ORDEN = null; contarOrdenes();
+    }
     toast(`Entrada ${data.id} guardada: ${data.productos} ${data.productos === 1 ? "producto" : "productos"} sumados al inventario${Number(data.saldo) > 0 ? ` · se deben ${fmt(data.saldo)}` : ""}`);
     invVista = "entradas";
     if (!$("#tCom").hidden) cargarCompras(); else cargarInventario();
@@ -5375,7 +5387,7 @@
           <small>${[p.identificacion && "Cédula " + p.identificacion, p.telefono, p.contacto, p.dias_credito != null && p.dias_credito + " días de crédito", !p.activo && "Inactivo"].filter(Boolean).map(U.esc).join(" · ")}</small>
           ${debe[p.id] ? `<small class="rojo">Se le deben ${fmt(debe[p.id])}</small>` : ""}
         </div>
-        <div class="fila__acc"><button type="button" class="btn btn--sm btn--linea" data-prov-editar="${p.id}">Editar</button></div>
+        <div class="fila__acc">${V39 ? `<button type="button" class="btn btn--sm btn--negro" data-prov-hist="${p.id}">Compras</button>` : ""}<button type="button" class="btn btn--sm btn--linea" data-prov-editar="${p.id}">Editar</button></div>
       </li>`).join("") || `<li class="vacio-adm">${q ? "No hay proveedores con ese nombre." : "Todavía no hay proveedores. Se agregan solos al subir una factura electrónica, o con <b>Nuevo proveedor</b>."}</li>`;
   }
   $("#provBuscar").addEventListener("input", pintarProveedores);
@@ -5387,6 +5399,327 @@
     $("#provMsg").textContent = ""; $("#provMsg").className = "msg";
     $("#dlgProveedor").showModal(); f.nombre.focus();
   }
+  // ---------- compras a un proveedor (v39) ----------
+  const PH = { prov: null, datos: null, vista: "facturas" };
+  const SIT_PROV = { vencida: "Vencida", vence_pronto: "Vence pronto", pendiente: "Por pagar", pagada: "Pagada", contado: "De contado", anulada: "Anulada" };
+  async function abrirHistProv(id) {
+    const p = PROVS.find((x) => x.id === id); if (!p) return;
+    PH.prov = p; PH.datos = null; PH.vista = "facturas";
+    $("#phTitulo").textContent = "Compras a " + p.nombre;
+    $("#phInfo").textContent = [p.identificacion && "Cédula " + p.identificacion, p.telefono && "Tel. " + p.telefono, p.contacto, p.dias_credito != null && p.dias_credito + " días de crédito"].filter(Boolean).join(" · ");
+    $("#phDesde").value = new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date(Date.now() - 365 * 864e5));
+    $("#phHasta").value = hoyCR(); $("#phDesde").max = $("#phHasta").max = hoyCR();
+    $("#phBuscar").value = "";
+    $("#btnPhOrden").hidden = !V39 || !(puede("compras") || puede("inventario"));
+    $("#dlgProvHist").showModal();
+    await cargarHistProv();
+  }
+  async function cargarHistProv() {
+    if (!PH.prov) return;
+    $("#phRes").textContent = "Cargando…"; $("#phFacturas").innerHTML = ""; $("#phLineas").innerHTML = "";
+    const { data, error } = await db.rpc("proveedor_historial", { p_id: PH.prov.id, p_desde: $("#phDesde").value || null, p_hasta: $("#phHasta").value || null });
+    if (error) { $("#phRes").textContent = errTxt(error); return; }
+    PH.datos = data; pintarHistProv();
+  }
+  // líneas de todas las compras (sin las anuladas), filtradas por lo que se busca
+  function lineasHistProv() {
+    const q = norm($("#phBuscar").value), out = [];
+    for (const c of PH.datos?.compras || []) {
+      if (c.estado === "anulada") continue;
+      for (const l of c.lineas) if (!q || norm(l.nombre).includes(q) || norm(l.codigo || "").includes(q)) out.push({ c, l });
+    }
+    return out;
+  }
+  function pintarHistProv() {
+    const d = PH.datos; if (!d) return;
+    const q = norm($("#phBuscar").value);
+    const coincide = (l) => !q || norm(l.nombre).includes(q) || norm(l.codigo || "").includes(q);
+    const compras = d.compras.filter((c) => !q || c.lineas.some(coincide));
+    const vivas = compras.filter((c) => c.estado !== "anulada");
+    const total = vivas.reduce((t, c) => t + Number(c.total_factura ?? c.total_costo ?? 0), 0);
+    const debe = vivas.reduce((t, c) => t + Number(c.saldo || 0), 0);
+    const venc = vivas.filter((c) => c.situacion === "vencida");
+    $$("#phVista [data-pv]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.pv === PH.vista)));
+    $("#phFacturas").hidden = PH.vista !== "facturas"; $("#phProductos").hidden = PH.vista !== "productos";
+    $("#phRes").innerHTML = vivas.length
+      ? `${vivas.length} ${vivas.length === 1 ? "factura" : "facturas"}${q ? " con ese producto" : ""} · compras por <b>${fmt(total)}</b>`
+        + (debe > 0 ? ` · se le deben <b>${fmt(debe)}</b>` : " · no se le debe nada")
+        + (venc.length ? ` · <span class="rojo">${venc.length} ${venc.length === 1 ? "vencida" : "vencidas"}</span>` : "")
+      : (q ? "No se le ha comprado ese producto en esas fechas." : "No hay compras a este proveedor en esas fechas.");
+    if (PH.vista === "facturas") {
+      $("#phFacturas").innerHTML = compras.map((c) => {
+        const dv = c.vence ? diasEntre(d.hoy, c.vence) : null;
+        const vence = c.condicion === "credito" && c.estado !== "anulada" && Number(c.saldo) > 0
+          ? (dv < 0 ? ` · venció hace ${-dv} ${dv === -1 ? "día" : "días"}` : dv === 0 ? " · vence hoy" : ` · vence el ${fechaDia(c.vence)}`) : "";
+        const lineas = c.lineas.map((l) => `<tr${q && coincide(l) ? ' class="fila--marca"' : ""}>
+            <td>${U.esc(l.nombre)}${l.codigo ? `<small class="imp__cod">${U.esc(l.codigo)}</small>` : ""}</td>
+            <td class="num">${cant(l.cantidad)}</td><td class="num">${l.costo != null ? fmt(l.costo) : "—"}</td>
+            <td class="num">${l.costo != null ? fmt(r2(l.cantidad * l.costo)) : "—"}</td></tr>`).join("");
+        const pagos = c.pagos.map((g) => `${fechaDia(g.fecha)}: ${fmt(g.monto)} (${U.esc(ETQ_METODO[g.metodo] || g.metodo)}${g.referencia ? " " + U.esc(g.referencia) : ""})`).join(" · ");
+        return `<details class="ph-fac">
+          <summary>
+            <b>${fechaDia(c.fecha)}${c.documento ? " · Factura " + U.esc(c.documento) : ` · Entrada ${c.id}`}</b>
+            <span class="ph-est ph-est--${c.situacion}">${SIT_PROV[c.situacion] || c.situacion}</span>
+            <span>${fmt(c.total_factura ?? c.total_costo)}${Number(c.saldo) > 0 ? ` · debe ${fmt(c.saldo)}` : ""}<small>${vence}</small></span>
+          </summary>
+          <div class="items-wrap"><table class="items">
+            <thead><tr><th>Producto</th><th class="num">Cant.</th><th class="num">Costo unit.</th><th class="num">Subtotal</th></tr></thead>
+            <tbody>${lineas || `<tr><td colspan="4" class="vacio-adm">Sin líneas.</td></tr>`}</tbody></table></div>
+          ${pagos ? `<p class="ayuda">Pagos: ${pagos}</p>` : ""}
+          ${c.orden_id ? `<p class="ayuda">Vino de la orden de compra N.º ${c.orden_id}.</p>` : ""}
+          ${c.nota ? `<p class="ayuda">${U.esc(c.nota)}</p>` : ""}
+          ${Number(c.saldo) > 0 && c.estado !== "anulada" && puede("compras") ? `<p><button type="button" class="btn btn--sm btn--negro" data-pagar-entrada="${c.id}">Pagar</button></p>` : ""}
+        </details>`;
+      }).join("") || "";
+    } else {
+      $("#phLineas").innerHTML = lineasHistProv().map(({ c, l }) => `<tr>
+          <td>${fechaDia(c.fecha)}</td><td>${U.esc(c.documento || "Entrada " + c.id)}</td>
+          <td>${U.esc(l.nombre)}${l.codigo ? `<small class="imp__cod">${U.esc(l.codigo)}</small>` : ""}</td>
+          <td class="num">${cant(l.cantidad)}</td><td class="num">${l.costo != null ? fmt(l.costo) : "—"}</td>
+          <td class="num${Number(l.existencia) <= 0 ? " rojo" : ""}">${l.existencia != null ? cant(l.existencia) : "—"}</td></tr>`).join("")
+        || `<tr><td colspan="6" class="vacio-adm">No hay líneas.</td></tr>`;
+    }
+  }
+  $("#phDesde").addEventListener("change", cargarHistProv);
+  $("#phHasta").addEventListener("change", cargarHistProv);
+  $("#phBuscar").addEventListener("input", pintarHistProv);
+  $("#phVista").addEventListener("click", (e) => { const b = e.target.closest("[data-pv]"); if (b) { PH.vista = b.dataset.pv; pintarHistProv(); } });
+  $("#phFacturas").addEventListener("click", (e) => { const b = e.target.closest("[data-pagar-entrada]"); if (b) abrirPagoProv(Number(b.dataset.pagarEntrada)); });
+  $("#btnPhCsv").addEventListener("click", () => {
+    if (!PH.datos) return;
+    const filas = [];
+    for (const c of PH.datos.compras) {
+      if (c.estado === "anulada") continue;
+      for (const l of c.lineas) filas.push([c.fecha, c.documento || "", SIT_PROV[c.situacion] || c.situacion, c.vence || "", l.nombre, l.codigo || "",
+        Number(l.cantidad), l.costo != null ? Number(l.costo) : "", l.costo != null ? r2(l.cantidad * l.costo) : "", Number(c.total_factura ?? c.total_costo ?? 0), Number(c.saldo || 0)]);
+    }
+    if (!filas.length) return toast("No hay compras para descargar.", true);
+    const cab = ["Fecha", "Factura", "Situación", "Vence", "Producto", "Código", "Cantidad", "Costo unit.", "Subtotal", "Total factura", "Saldo factura"];
+    const nom = norm(PH.prov.nombre).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "proveedor";
+    descargar(XlsxMini.escribir([cab, ...filas], { hoja: "Compras", anchos: [11, 18, 13, 11, 40, 16, 10, 12, 12, 13, 13] }), `compras-${nom}.xlsx`);
+  });
+  $("#btnPhOrden").addEventListener("click", () => { const p = PH.prov; $("#dlgProvHist").close(); nuevaOrden({ prov: p }); });
+
+  // ---------- órdenes de compra (v39) ----------
+  let ordFiltro = "pendiente", ORDENES = [], ORD_EDIT = null;
+  const ORD = new Map();
+  async function contarOrdenes() {
+    if (!V39 || !(puede("compras") || puede("inventario"))) return;
+    const { count } = await db.from("ordenes_compra").select("id", { count: "exact", head: true }).eq("estado", "pendiente");
+    $("#badgeOrdenes").hidden = !count; $("#badgeOrdenes").textContent = count || "";
+  }
+  async function cargarOrdenes() {
+    const ul = $("#listaOrdenes");
+    $$("#ordFiltro [data-of]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.of === ordFiltro)));
+    ul.innerHTML = `<li class="vacio-adm">Cargando…</li>`;
+    const { data, error } = await db.from("ordenes_compra")
+      .select("*,proveedores(nombre,telefono,dias_credito),orden_items(id,cantidad,costo_ref,producto_id,productos(id,nombre,codigo,unidad,existencia,costo))")
+      .eq("estado", ordFiltro).order("fecha", { ascending: false }).order("id", { ascending: false }).limit(200);
+    if (error) { ul.innerHTML = ""; return toast(errTxt(error), true); }
+    ORDENES = data;
+    const puedeEditar = puede("compras") || puede("inventario");
+    ul.innerHTML = ORDENES.map((o) => `<li class="fila fila--pago">
+        <div class="fila__monto"><b>${Number(o.total_estimado) > 0 ? fmt(o.total_estimado) : "—"}</b><small>${o.productos} ${o.productos === 1 ? "producto" : "productos"}</small></div>
+        <div class="fila__txt">
+          <b>Orden N.º ${o.id} · ${U.esc(o.proveedores?.nombre || "Proveedor")}</b>
+          <small>${fechaDia(o.fecha)}${o.enviada_at ? " · mandada el " + fechaDia(new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date(o.enviada_at))) : o.estado === "pendiente" ? " · sin mandar" : ""}${o.entrada_id ? " · entrada " + o.entrada_id : ""}${o.motivo_anulacion ? " · " + U.esc(o.motivo_anulacion) : ""}</small>
+          ${o.nota ? `<small>${U.esc(o.nota)}</small>` : ""}
+        </div>
+        <div class="fila__acc">
+          <button type="button" class="btn btn--sm btn--linea" data-ord-imp="${o.id}">Imprimir</button>
+          ${o.estado === "pendiente" ? `<button type="button" class="btn btn--sm btn--linea" data-ord-wa="${o.id}">WhatsApp</button>` : ""}
+          ${o.estado === "pendiente" && puedeEditar ? `<button type="button" class="btn btn--sm btn--linea" data-ord-editar="${o.id}">Editar</button>
+            ${puede("inventario") ? `<button type="button" class="btn btn--sm btn--negro" data-ord-entrada="${o.id}">Hacer la entrada</button>` : ""}
+            <button type="button" class="enlace enlace--peligro" data-ord-anular="${o.id}">Anular</button>` : ""}
+        </div>
+      </li>`).join("") || `<li class="vacio-adm">${ordFiltro === "pendiente" ? "No hay órdenes pendientes. Haga una con <b>Nueva orden de compra</b>." : "No hay órdenes aquí."}</li>`;
+  }
+  $("#ordFiltro").addEventListener("click", (e) => { const b = e.target.closest("[data-of]"); if (b) { ordFiltro = b.dataset.of; cargarOrdenes(); } });
+  $("#listaOrdenes").addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-ord-imp],[data-ord-wa],[data-ord-editar],[data-ord-entrada],[data-ord-anular]"); if (!b) return;
+    const o = ORDENES.find((x) => x.id === Number(b.dataset.ordImp || b.dataset.ordWa || b.dataset.ordEditar || b.dataset.ordEntrada || b.dataset.ordAnular)); if (!o) return;
+    if (b.dataset.ordImp) return imprimirOrden(o);
+    if (b.dataset.ordWa) return whatsappOrden(o);
+    if (b.dataset.ordEditar) return nuevaOrden({ orden: o });
+    if (b.dataset.ordEntrada) return entradaDesdeOrden(o);
+    const motivo = await pedirTexto(`¿Por qué se anula la orden N.º ${o.id} de ${o.proveedores?.nombre || "este proveedor"}?`, "", { peligro: true, si: "Anular" });
+    if (motivo == null) return;
+    const { error } = await db.rpc("orden_anular", { p_id: o.id, p_motivo: motivo });
+    if (error) return toast(errTxt(error), true);
+    toast(`Orden N.º ${o.id} anulada`); cargarOrdenes(); contarOrdenes();
+  });
+  const itemsOrden = (o) => (o.orden_items || []).slice().sort((a, b) => a.id - b.id);
+  function imprimirOrden(o) {
+    const aj = ajustesCache;
+    const fila = (a, b) => `<div class="r-fila"><span>${a}</span><span>${b}</span></div>`;
+    const tels = [aj.telefono || C.TELEFONO, aj.telefono2 || C.TELEFONO2].filter(Boolean).map(U.esc).join(" / ");
+    const items = itemsOrden(o).map((i) => `<div class="r-item">
+        <div class="r-item__desc">${U.esc(i.productos?.nombre || "Producto")}${i.productos?.codigo ? ` <span class="r-peq">(${U.esc(i.productos.codigo)})</span>` : ""}</div>
+        ${fila(`${cant(i.cantidad)} ${U.esc(i.productos?.unidad || "")}${i.costo_ref != null ? " × " + fmt(i.costo_ref) : ""}`, i.costo_ref != null ? fmt(r2(i.cantidad * i.costo_ref)) : "")}
+      </div>`).join("");
+    imprimirHTML(`
+      <div class="r-cab">
+        <img class="r-logo" src="assets/img/marca.png" alt="" />
+        <b class="r-neg">${U.esc(C.NEGOCIO)}</b>
+        <span class="r-peq">${U.esc(aj.direccion || C.DIRECCION)}</span>
+        ${tels ? `<span class="r-peq">Tel. ${tels}</span>` : ""}
+      </div>
+      <div class="r-lin"></div>
+      <div class="r-tit">ORDEN DE COMPRA N.º ${o.id}</div>
+      ${fila("Fecha", fechaDia(o.fecha))}
+      ${fila("Proveedor", `<b>${U.esc(o.proveedores?.nombre || "")}</b>`)}
+      <div class="r-lin"></div>
+      ${items}
+      <div class="r-lin"></div>
+      ${Number(o.total_estimado) > 0 ? fila("<b>Total aproximado</b>", `<b>${fmt(o.total_estimado)}</b>`) : ""}
+      ${o.nota ? `<div class="r-peq">${U.esc(o.nota)}</div>` : ""}
+      <div class="r-peq">Los costos son aproximados; vale lo que diga la factura.</div>`);
+    if (o.estado === "pendiente") db.rpc("orden_enviada", { p_id: o.id }).then(() => { if (!o.enviada_at) cargarOrdenes(); });
+  }
+  function whatsappOrden(o) {
+    const lineas = itemsOrden(o).map((i) => `• ${cant(i.cantidad)} ${i.productos?.unidad || ""} ${i.productos?.nombre || "Producto"}${i.productos?.codigo ? ` (${i.productos.codigo})` : ""}`.replace(/\s+/g, " "));
+    const msg = `Buenas, le saluda ${C.NEGOCIO}. Le hacemos este pedido (orden N.º ${o.id}):\n${lineas.join("\n")}${o.nota ? `\n\n${o.nota}` : ""}\n\nMuchas gracias.`;
+    const tel = U.soloDigitos(o.proveedores?.telefono || "");
+    const w = window.open(`https://wa.me/${tel.length >= 8 ? (tel.length === 8 ? "506" + tel : tel) : ""}?text=${encodeURIComponent(msg)}`, "_blank");
+    if (!w) return toast("El navegador bloqueó la ventana de WhatsApp. Permita las ventanas emergentes.", true);
+    if (!tel) toast("El proveedor no tiene teléfono: escoja el contacto en WhatsApp.");
+    db.rpc("orden_enviada", { p_id: o.id }).then(() => { if (!o.enviada_at) cargarOrdenes(); });
+  }
+
+  async function nuevaOrden({ prov = null, orden = null } = {}) {
+    if (!(puede("compras") || puede("inventario"))) return toast("No tiene permiso para esto.", true);
+    await cargarProveedores();
+    ORD.clear(); ORD_EDIT = orden?.id || null;
+    const f = $("#formOrden"); f.reset();
+    f.id.value = orden?.id || "";
+    f.proveedor.value = orden?.proveedores?.nombre || prov?.nombre || "";
+    f.nota.value = orden?.nota || "";
+    for (const i of orden ? itemsOrden(orden) : []) {
+      const p = productos.find((x) => x.id === i.producto_id) || i.productos;
+      if (p) ORD.set(p.id, { p, cant: Number(i.cantidad), costo: i.costo_ref != null ? Number(i.costo_ref) : "" });
+    }
+    $("#ordTitulo").textContent = orden ? `Orden de compra N.º ${orden.id}` : "Nueva orden de compra";
+    $("#ordMsg").textContent = ""; $("#ordMsg").className = "msg";
+    pintarOrden();
+    $("#dlgOrden").showModal();
+    (f.proveedor.value ? $("#ordBuscar") : f.proveedor).focus();
+  }
+  function pintarOrden() {
+    $("#ordFilas").innerHTML = [...ORD.values()].map((f) => `<tr>
+        <td>${U.esc(f.p.nombre)}${f.p.codigo ? `<small class="imp__cod">${U.esc(f.p.codigo)}</small>` : ""}</td>
+        <td class="num${Number(f.p.existencia) <= 0 ? " rojo" : ""}">${f.p.existencia != null ? cant(f.p.existencia) : "—"}</td>
+        <td class="num"><input type="number" min="0.01" step="0.01" inputmode="decimal" value="${U.esc(String(f.cant))}" data-ord="cant" data-id="${f.p.id}" aria-label="Cantidad a pedir de ${U.esc(f.p.nombre)}" /></td>
+        <td class="num"><input type="number" min="0" step="0.01" inputmode="decimal" value="${U.esc(String(f.costo))}" data-ord="costo" data-id="${f.p.id}" aria-label="Costo aproximado" /></td>
+        <td class="num" data-ord-sub="${f.p.id}"></td>
+        <td><button type="button" class="enlace enlace--peligro" data-ord-quitar="${f.p.id}">Quitar</button></td>
+      </tr>`).join("") || `<tr><td colspan="6" class="vacio-adm">Busque arriba los productos que va a pedir.</td></tr>`;
+    totalOrden();
+  }
+  function totalOrden() {
+    let t = 0;
+    for (const f of ORD.values()) {
+      const s = f.costo === "" ? null : r2((Number(f.cant) || 0) * (Number(f.costo) || 0));
+      if (s != null) t += s;
+      const c = $(`#ordFilas [data-ord-sub="${f.p.id}"]`); if (c) c.textContent = s == null ? "—" : fmt(s);
+    }
+    $("#ordTotal").textContent = fmt(r2(t));
+    $("#btnGuardarOrden").disabled = !ORD.size;
+  }
+  buscadorProductos($("#ordBuscar"), $("#ordRes"), (p) => {
+    const f = ORD.get(p.id);
+    if (f) f.cant = r2((Number(f.cant) || 0) + 1);
+    else ORD.set(p.id, { p, cant: 1, costo: p.costo != null ? Number(p.costo) : "" });
+    pintarOrden();
+    const inp = $(`#ordFilas [data-ord="cant"][data-id="${p.id}"]`);
+    if (inp) { inp.focus(); inp.select(); }
+  }, { ocultos: true, nada: "No se encontró. Si es un producto nuevo, créelo primero en Productos." });
+  $("#ordFilas").addEventListener("input", (e) => {
+    const i = e.target.closest("[data-ord]"); if (!i) return;
+    const f = ORD.get(Number(i.dataset.id)); if (!f) return;
+    f[i.dataset.ord] = i.value.trim(); totalOrden();
+  });
+  $("#ordFilas").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && e.target.closest("[data-ord]")) { e.preventDefault(); $("#ordBuscar").focus(); }
+  });
+  $("#ordFilas").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-ord-quitar]"); if (!b) return;
+    ORD.delete(Number(b.dataset.ordQuitar)); pintarOrden();
+  });
+  // lo que se le ha comprado a este proveedor (últimos 2 años) y hoy está agotado
+  $("#btnOrdAgotados").addEventListener("click", async () => {
+    const prov = provPorNombre($("#formOrden").proveedor.value);
+    if (!prov) return toast("Primero escoja un proveedor de la lista.", true);
+    const desde = new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date(Date.now() - 730 * 864e5));
+    const { data, error } = await db.rpc("proveedor_historial", { p_id: prov.id, p_desde: desde, p_hasta: null });
+    if (error) return toast(errTxt(error), true);
+    let n = 0; const vistos = new Set();
+    for (const c of data.compras) {            // vienen de la más nueva a la más vieja: se toma la última compra de cada producto
+      if (c.estado === "anulada") continue;
+      for (const l of c.lineas) {
+        if (vistos.has(l.producto_id)) continue;
+        vistos.add(l.producto_id);
+        const p = productos.find((x) => x.id === l.producto_id);
+        if (!p || p.activo === false || !(Number(p.existencia ?? 0) <= 0) || ORD.has(p.id)) continue;
+        ORD.set(p.id, { p, cant: Number(l.cantidad), costo: l.costo != null ? Number(l.costo) : (p.costo != null ? Number(p.costo) : "") }); n++;
+      }
+    }
+    pintarOrden();
+    toast(n ? `Se agregaron ${n} ${n === 1 ? "producto agotado" : "productos agotados"} con la cantidad de la última compra` : "No hay productos agotados de los que se le compran a este proveedor.");
+  });
+  $("#formOrden").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = e.currentTarget, msg = $("#ordMsg"), filas = [...ORD.values()];
+    const mal = (t) => { msg.className = "msg msg--error"; msg.textContent = t; };
+    if (!filas.length) return;
+    const nomProv = f.proveedor.value.replace(/\s+/g, " ").trim();
+    if (!nomProv) return mal("Escriba el proveedor.");
+    for (const x of filas) {
+      if (!(Number(x.cant) > 0) || !numOk(x.cant)) return mal(`Revise la cantidad de ${x.p.nombre}.`);
+      if (!numOk(x.costo)) return mal(`Revise el costo de ${x.p.nombre}.`);
+    }
+    let prov = provPorNombre(nomProv);
+    if (!prov) {
+      if (!await preguntar(`“${nomProv}” no está en la lista de proveedores. ¿Agregarlo?`)) return;
+      const { data: np, error: eP } = await db.from("proveedores").insert({ nombre: nomProv }).select("*").single();
+      if (eP) return mal(errTxt(eP));
+      PROVS.push(np); prov = np;
+    }
+    const b = $("#btnGuardarOrden"); b.disabled = true; msg.className = "msg"; msg.textContent = "Guardando…";
+    const { data, error } = await db.rpc("orden_guardar", { p: { id: f.id.value, proveedor_id: prov.id, nota: f.nota.value.trim(),
+      items: filas.map((x) => ({ producto_id: x.p.id, cantidad: String(r2(x.cant)), costo: x.costo === "" ? "" : String(r2(x.costo)) })) } });
+    b.disabled = false;
+    if (error) return mal(errTxt(error));
+    ORD.clear(); $("#dlgOrden").close();
+    toast(`Orden N.º ${data.id} guardada · ${data.productos} ${data.productos === 1 ? "producto" : "productos"}. Imprímala o mándela por WhatsApp.`);
+    comVista = "ordenes"; ordFiltro = "pendiente";
+    if (!$("#tCom").hidden) cargarCompras();
+    contarOrdenes();
+  });
+  $("#btnNuevaOrden").addEventListener("click", () => nuevaOrden());
+
+  // La orden llegó: entrada de mercadería con sus productos (se pueden cambiar cantidades y costos)
+  async function entradaDesdeOrden(o) {
+    await cargarProveedores();
+    nuevaEntrada();
+    ENT_ORDEN = o.id;
+    const f = $("#formEntrada"), prov = PROVS.find((p) => p.id === o.proveedor_id);
+    f.proveedor.value = prov?.nombre || o.proveedores?.nombre || "";
+    f.nota.value = `Orden de compra N.º ${o.id}`;
+    if (prov?.dias_credito) { f.condicion.value = "credito"; f.vence.value = ""; }
+    condicionEntrada();
+    let faltan = 0;
+    for (const i of itemsOrden(o)) {
+      const p = productos.find((x) => x.id === i.producto_id);
+      if (!p) { faltan++; continue; }
+      ENT.set(p.id, { p, cant: Number(i.cantidad), costo: i.costo_ref != null ? Number(i.costo_ref) : (p.costo != null ? Number(p.costo) : ""), precio: "" });
+    }
+    $("#entRefLineas").innerHTML = `<li>Orden N.º ${o.id}: revise que las cantidades y los costos sean los de la factura. Quite lo que no llegó.</li>`;
+    $("#entRef").hidden = false; $("#entRef").open = true;
+    pintarEntrada();
+    $("#dlgEntrada").showModal();
+    if (faltan) toast(`${faltan} ${faltan === 1 ? "producto de la orden ya no está" : "productos de la orden ya no están"} en la lista de productos.`, true);
+  }
+
   // ---------- factura electrónica de compra ----------
   let FEC = [];
   const IVA_OPC = ["08", "04", "03", "02", "09", "10", "01"];
@@ -5497,6 +5830,7 @@
     abrirProveedor(null);
   });
   $("#listaProveedores").addEventListener("click", (e) => {
+    const h = e.target.closest("[data-prov-hist]"); if (h) return abrirHistProv(Number(h.dataset.provHist));
     const b = e.target.closest("[data-prov-editar]"); if (b) abrirProveedor(PROVS.find((p) => p.id === Number(b.dataset.provEditar)));
   });
   $("#formProveedor").addEventListener("submit", async (e) => {
@@ -5523,10 +5857,12 @@
   let comVista = "pagar", PAGAR = [], RECIB = [];
   function cargarCompras() {
     if (!V21) return;
-    for (const [v, id] of [["pagar", "#comPagar"], ["recibidas", "#comRecibidas"], ["proveedores", "#comProveedores"], ["pagos", "#comPagos"]]) $(id).hidden = comVista !== v;
+    if (comVista === "ordenes" && !V39) comVista = "pagar";
+    for (const [v, id] of [["pagar", "#comPagar"], ["ordenes", "#comOrdenes"], ["recibidas", "#comRecibidas"], ["proveedores", "#comProveedores"], ["pagos", "#comPagos"]]) $(id).hidden = comVista !== v;
     $$("#comVista [data-cv]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.cv === comVista)));
     const vista = comVista;
     return Promise.all([cargarProveedores(), vista === "pagar" || vista === "proveedores" ? cargarPorPagar() : null]).then(() => {
+      if (vista === "ordenes") return cargarOrdenes();
       if (vista === "recibidas") return cargarRecibidos();
       if (vista === "proveedores") return pintarProveedores();
       if (vista === "pagos") return cargarPagosProv();
@@ -5589,6 +5925,7 @@
     if (!$("#tCom").hidden) cargarCompras();
     if (!$("#tInv").hidden) cargarInventario();
     if (deCaja && !$("#tCaja").hidden) cargarCaja();
+    if ($("#dlgProvHist").open) cargarHistProv();
   });
 
   async function cargarPagosProv() {

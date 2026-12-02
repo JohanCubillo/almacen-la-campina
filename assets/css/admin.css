@@ -733,6 +733,7 @@ html.panel-cargando .pestanas, html.panel-cargando [role=tabpanel] { visibility:
 .sin-v24 .v24 { display: none !important; }
 .sin-v31 .v31 { display: none !important; }
 .sin-v25 .v25 { display: none !important; }
+.sin-v39 .v39 { display: none !important; }
 .fec-grupo { border: 0; padding: 0; margin: 0; display: grid; gap: .6rem; } .fec-grupo legend { font-weight: 600; margin-bottom: .3rem; } #fecItems input { width: 7rem; text-align: right; } #fecItems select { width: auto; }
 
 #btnGuardarVenta.btn--cobrar { font-size: 1.1rem; padding: .8em 1.8em; border-radius: 99px; }
@@ -799,3 +800,16 @@ html.panel-cargando .pestanas, html.panel-cargando [role=tabpanel] { visibility:
 .gan-tabla td small { color: var(--gris); }
 .gan-sin { color: var(--gris); font-style: italic; }
 .gan-parcial { display: inline-block; margin-left: .25rem; font-size: .72rem; padding: 0 .35em; border-radius: 6px; background: var(--fondo-2); }
+
+/* compras a un proveedor y órdenes de compra (v39) */
+.ph-fac { border: 1px solid var(--borde, #ddd); border-radius: 10px; margin: .5rem 0; padding: .55rem .75rem; }
+.ph-fac > summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: .25rem 1rem; align-items: baseline; list-style: none; }
+.ph-fac > summary::-webkit-details-marker { display: none; }
+.ph-fac > summary b { flex: 1 1 14rem; }
+.ph-fac table { margin-top: .5rem; }
+.ph-est { font-size: .8rem; font-weight: 700; padding: .05rem .5rem; border-radius: 999px; background: #eee; }
+.ph-est--vencida { background: #fde2e1; color: #a1170f; }
+.ph-est--vence_pronto { background: #fff1c2; color: #7a5800; }
+.ph-est--pagada, .ph-est--contado { background: #dff3e4; color: #17642f; }
+.ph-est--anulada { background: #eee; color: #666; text-decoration: line-through; }
+.ph-fac tr.fila--marca td { background: #fff7d6; }
