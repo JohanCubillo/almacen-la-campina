@@ -1213,12 +1213,44 @@
     });
   }
 
+  // ---------- interés por mora (v41): solo se muestra ----------
+  const TOPE_ANUAL = 36.48;          // tasa máxima del BCCR para créditos en colones, 2.º semestre 2026
+  function avisoTopeInteres() {
+    const f = $("#formAjustes"), pct = Number(f.interes_mora_pct?.value || 0);
+    const t = $("#interesTope"); if (!t) return;
+    t.hidden = !(pct > 0);
+    if (pct > 0) {
+      const anual = Math.round(pct * 12 * 100) / 100;
+      t.className = "msg" + (anual > TOPE_ANUAL ? " msg--error" : "");
+      t.textContent = `${pct}% al mes = ${anual}% al año.` + (anual > TOPE_ANUAL
+        ? ` Pasa la tasa máxima del Banco Central (${TOPE_ANUAL}% al año): confírmelo con la contadora.` : "");
+    }
+  }
+  $("#formAjustes").interes_mora_pct?.addEventListener("input", avisoTopeInteres);
+  const interesActivo = () => ajustesCache.interes_mora_activo === "si" && Number(ajustesCache.interes_mora_pct) > 0;
+  let INTERES = new Map(), INTERES_CLI = new Map();       // pedido → {dias_mora, base, interes}; cliente → total
+  async function cargarInteres() {
+    INTERES = new Map(); INTERES_CLI = new Map();
+    if (!interesActivo() || !enLinea() || !(puede("credito") || puede("reportes"))) { if (!$("#tCred").hidden) pintarClientes(); return; }
+    const { data, error } = await db.rpc("interes_mora", { p_cliente: null });
+    if (error) return;
+    for (const r of data || []) {
+      INTERES.set(Number(r.pedido_id), r);
+      INTERES_CLI.set(Number(r.cliente_id), (INTERES_CLI.get(Number(r.cliente_id)) || 0) + Number(r.interes));
+    }
+    if (!$("#tCred").hidden) pintarClientes();
+    if ($("#dlgCliente").open && CLI) { pintarCifrasCliente(); pintarCuentaCliente(); }
+  }
   async function cargarAjustes() {
     const { data, error } = await consulta("ajustes", db.from("ajustes").select("*"));
     if (error) return toast(errTxt(error), true);
     const f = $("#formAjustes");
     ajustesCache = Object.fromEntries(data.map((r) => [r.clave, r.valor || ""]));
-    data.forEach((r) => { if (f.elements[r.clave] && !["horario_semana", "envio_activo"].includes(r.clave)) f.elements[r.clave].value = r.valor || ""; });
+    data.forEach((r) => { if (f.elements[r.clave] && !["horario_semana", "envio_activo", "interes_mora_activo"].includes(r.clave)) f.elements[r.clave].value = r.valor || ""; });
+    $("#boxInteres").hidden = !("interes_mora_activo" in ajustesCache);      // v41
+    f.interes_mora_activo.checked = ajustesCache.interes_mora_activo === "si";
+    avisoTopeInteres();
+    if (clientes.length) cargarInteres();
     f.envio_activo.checked = ajustesCache.envio_activo === "si";
     $("#boxCondCredito").hidden = !("condiciones_credito" in ajustesCache);   // v38
     const h = U.parseHorario((data.find((r) => r.clave === "horario_semana") || {}).valor);
@@ -1248,6 +1280,13 @@
       .map((k) => ({ clave: k, valor: String(f.elements[k].value).trim() }));
     filas.push({ clave: "horario_semana", valor: Object.values(horario).some(Boolean) ? JSON.stringify(horario) : "" });
     if ("condiciones_credito" in ajustesCache) filas.push({ clave: "condiciones_credito", valor: String(f.condiciones_credito.value).trim() });
+    if ("interes_mora_activo" in ajustesCache) {                             // v41
+      const pct = String(f.interes_mora_pct.value).trim(), gr = String(f.interes_mora_gracia.value || "0").trim();
+      if (f.interes_mora_activo.checked && !(Number(pct) > 0)) { msg.textContent = "Para calcular el interés ponga el porcentaje mensual."; msg.className = "msg msg--error"; return; }
+      if (pct && !/^\d{1,2}(\.\d{1,2})?$/.test(pct)) { msg.textContent = "Revise el porcentaje del interés (hasta 2 decimales)."; msg.className = "msg msg--error"; return; }
+      filas.push({ clave: "interes_mora_activo", valor: f.interes_mora_activo.checked ? "si" : "no" },
+        { clave: "interes_mora_pct", valor: pct }, { clave: "interes_mora_gracia", valor: String(Math.min(365, Math.max(0, Math.round(Number(gr) || 0)))) });
+    }
     if (V4) {
       const lineas = String(f.envio_zonas.value).split("\n").map((l) => l.trim()).filter(Boolean);
       const RE_Z = /^\s*([^=|:]{2,60}?)\s*[=|:]\s*₡?\s*([0-9][0-9 .,]{0,9})\s*$/;
@@ -1259,6 +1298,7 @@
     }
     const { error } = await db.from("ajustes").upsert(filas);
     if (!error) filas.forEach((r) => (ajustesCache[r.clave] = r.valor));
+    if (!error && "interes_mora_activo" in ajustesCache) cargarInteres();
     msg.className = "msg" + (error ? " msg--error" : "");
     msg.textContent = error ? errTxt(error) : "Datos guardados. Ya se ven en el sitio.";
   });
@@ -3389,6 +3429,7 @@
     ajustarSaldos();
     const vencidos = clientes.filter((c) => Number(c.vencido) > 0).length;
     $("#badgeCred").hidden = !vencidos; $("#badgeCred").textContent = vencidos;
+    cargarInteres();
     return clientes;
   }
   // lo que cada cliente debe, con lo hecho sin internet que todavía no se envía
@@ -3411,9 +3452,10 @@
     $("#credCifras").innerHTML = `
       <div><dt>Por cobrar</dt><dd>${fmt(suma("saldo"))}<small>${conSaldo} ${conSaldo === 1 ? "cliente" : "clientes"} con saldo</small></dd></div>
       <div><dt>Vencido</dt><dd>${fmt(suma("vencido"))}<small>${vencidos} ${vencidos === 1 ? "cliente" : "clientes"}</small></dd></div>
-      <div><dt>Clientes de crédito</dt><dd>${clientes.filter((c) => c.activo).length}<small>activos</small></dd></div>`;
+      <div><dt>Clientes de crédito</dt><dd>${clientes.filter((c) => c.activo).length}<small>activos</small></dd></div>`
+      + (interesActivo() ? `<div><dt>Interés por mora</dt><dd class="vence-tarde">${fmt([...INTERES_CLI.values()].reduce((a, b) => a + b, 0))}<small>${ajustesCache.interes_mora_pct}% mensual · solo informativo</small></dd></div>` : "");
     $("#listaClientes").innerHTML = lista.map((c) => `<li class="fila fila--pago ${c.activo ? "" : "fila--oculta"}">
-        <div class="fila__monto"><b>${fmt(c.saldo)}</b><small>${Number(c.vencido) > 0 ? `<span class="vence-tarde">${fmt(c.vencido)} vencido</span>` : c.abiertas ? `${c.abiertas} ${c.abiertas === 1 ? "venta" : "ventas"}` : "al día"}</small></div>
+        <div class="fila__monto"><b>${fmt(c.saldo)}</b><small>${Number(c.vencido) > 0 ? `<span class="vence-tarde">${fmt(c.vencido)} vencido</span>` : c.abiertas ? `${c.abiertas} ${c.abiertas === 1 ? "venta" : "ventas"}` : "al día"}</small>${INTERES_CLI.get(c.id) ? `<small class="vence-tarde">+ ${fmt(INTERES_CLI.get(c.id))} interés</small>` : ""}</div>
         <div class="fila__txt">
           <b>${U.esc(c.nombre)}</b>
           <small>${[c.telefono, c.identificacion, c.limite != null ? `límite ${fmt(c.limite)} · disponible ${fmt(c.disponible)}` : "sin límite", `${c.plazo_dias} días`].filter(Boolean).map(U.esc).join(" · ")}</small>
@@ -3460,7 +3502,8 @@
       <div><dt>Debe</dt><dd>${fmt(c.saldo)}<small>${c.abiertas} ${c.abiertas === 1 ? "venta pendiente" : "ventas pendientes"}</small></dd></div>
       <div><dt>Vencido</dt><dd class="${Number(c.vencido) > 0 ? "vence-tarde" : ""}">${fmt(c.vencido)}</dd></div>
       <div><dt>Disponible</dt><dd>${c.limite != null ? fmt(c.disponible) : "Sin límite"}<small>${c.limite != null ? `de ${fmt(c.limite)}` : ""}</small></dd></div>
-      <div><dt>Plazo</dt><dd>${c.plazo_dias} días<small>${c.activo ? "crédito activo" : "crédito desactivado"}</small></dd></div>`;
+      <div><dt>Plazo</dt><dd>${c.plazo_dias} días<small>${c.activo ? "crédito activo" : "crédito desactivado"}</small></dd></div>`
+      + (interesActivo() ? `<div><dt>Interés por mora</dt><dd class="${INTERES_CLI.get(c.id) ? "vence-tarde" : ""}">${fmt(INTERES_CLI.get(c.id) || 0)}<small>${ajustesCache.interes_mora_pct}% mensual · no se suma al saldo</small></dd></div>` : "");
   }
   async function cargarCuentaCliente() {
     const id = CLI.id;
@@ -3517,7 +3560,7 @@
         <td>${p.local ? `<button type="button" class="enlace" data-cli-local="${U.esc(p.local)}">${U.esc(p.codigo)}</button><span class="saldo-cli">Hecha sin internet: por enviar</span>`
           : `<button type="button" class="enlace" data-cli-venta="${p.id}">${U.esc(p.codigo)}</button>`}${p.saldo_inicial ? `<span class="saldo-cli">Saldo de Moriah${docMoriah(p) ? ` · doc. ${U.esc(docMoriah(p))}` : ""}</span>` : ""}</td>
         <td class="num">${fmt(p.total)}</td><td class="num">${fmt(p.pagado_registrado)}</td><td class="num"><b>${fmt(saldo)}</b></td>
-        <td>${saldo <= 0 ? "Pagada" : vence}</td></tr>`;
+        <td>${saldo <= 0 ? "Pagada" : vence}${p.id && INTERES.get(p.id) ? `<span class="saldo-cli vence-tarde">Interés ${fmt(INTERES.get(p.id).interes)} (${INTERES.get(p.id).dias_mora} días)</span>` : ""}</td></tr>`;
     }).join("") || `<tr><td colspan="6" class="vacio-adm">${cliVentas.length ? "No debe nada." : "Todavía no tiene ventas a crédito."}</td></tr>`;
     const abPend = acciones.leer().filter((a) => a.tipo === "abono" && Number(a.datos.cliente_id) === Number(CLI.id));
     const verPend = new Set(acciones.leer().filter((a) => a.tipo === "verificar_abono").map((a) => Number(a.datos.abono_id)));
@@ -3679,7 +3722,9 @@
       `¡Hola, ${c.nombre}! Le saludamos de ${C.NEGOCIO}.`,
       `Su saldo de crédito es de ${fmt(c.saldo)}${Number(c.vencido) > 0 ? `, de los cuales ${fmt(c.vencido)} ya están vencidos` : ""}.`,
       "",
-      ...pend.map((p) => `• ${p.saldo_inicial ? `Saldo anterior${docMoriah(p) ? ` (doc. ${docMoriah(p)})` : ""}` : p.codigo} — ${fmt(p.total - p.pagado_registrado)} (vence ${fechaCorta(p.vence)})`),
+      ...pend.map((p) => `• ${p.saldo_inicial ? `Saldo anterior${docMoriah(p) ? ` (doc. ${docMoriah(p)})` : ""}` : p.codigo} — ${fmt(p.total - p.pagado_registrado)} (vence ${fechaCorta(p.vence)})`
+        + (INTERES.get(p.id) ? ` + interés por mora ${fmt(INTERES.get(p.id).interes)}` : "")),
+      INTERES_CLI.get(c.id) ? `Intereses por mora a hoy (${ajustesCache.interes_mora_pct}% mensual): ${fmt(INTERES_CLI.get(c.id))}.` : null,
       num.length === 8 ? "" : null,
       num.length === 8 ? `Puede abonar por SINPE Móvil al ${num.slice(0, 4)}-${num.slice(4)}${ajustesCache.sinpe_titular ? ` a nombre de ${ajustesCache.sinpe_titular}` : ""} y enviarnos el comprobante por aquí.` : null,
       "¡Muchas gracias!"

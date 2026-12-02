@@ -46,6 +46,7 @@ En línea: https://johancubillo.github.io/almacen-la-campina/
 18o. **SQL Editor → New query** → pegar `supabase/v38_condiciones_credito.sql` → **Run** (después de v37), y publicar la función **`facturar`**. En **Datos del negocio → Condiciones de las ventas a crédito** se escribe el texto: sale en el recibo y en el PDF de las ventas a crédito, con líneas para Nombre, Firma y N.º de cédula.
 18p. **SQL Editor → New query** → pegar `supabase/v39_proveedores_ordenes.sql` → **Run** (después de v38). Historial de compras por proveedor y órdenes de compra.
 18q. **SQL Editor → New query** → pegar `supabase/v40_reemplazo_rechazados.sql` → **Run** (después de v39) y publicar la función **`facturar`**. Comprobantes rechazados: motivo claro y reemplazo con el código 16.
+18r. **SQL Editor → New query** → pegar `supabase/v41_interes_mora.sql` → **Run** (después de v40). Interés por mora que se puede encender en Datos del negocio.
 19. *(Cuando se vaya a facturar desde el panel)* **SQL Editor → New query** → pegar `supabase/v10_facturacion.sql` → **Run**, y seguir **FACTURACION.md** (función `facturar` y secretos de Hacienda).
 20. **Authentication → Users → Add user** (correo + contraseña de 12+ caracteres, *Auto Confirm*).
 21. Registrar al administrador (el dueño):
@@ -356,6 +357,11 @@ Pestaña **Compras** (administrador o empleado con permiso *Compras y proveedore
 - Con una venta abierta: **F2** agregar producto · **F3** cliente · **F4** cobrar (Enter cobra) · **F6** crédito · **F7** tiquete · **F8** factura · **F9** imprimir · **Esc** cerrar.
 - En las demás ventanas: **F2** buscar producto · **F4** guardar.
 - F5 sigue recargando; F10 no se usa (en Windows abre el menú del programa).
+
+**Interés por mora (v41):** viene **apagado**. Un administrador lo enciende en **Datos del negocio → Interés por mora**, con el **porcentaje mensual** y los **días de gracia** después del vencimiento.
+- Se calcula **interés simple, día por día, sobre lo que se debe vencido**. Cada abono baja la base desde el día en que se hizo. Ejemplo con 4 % mensual: ₡100 000 vencidos hace 90 días = ₡12 000; si a los 60 días abonó ₡50 000 = ₡8 000 + ₡2 000 = ₡10 000.
+- Sale en **Crédito** (total y por cliente), en la cuenta del cliente (por venta, con los días de atraso) y en el mensaje de **Cobrar por WhatsApp**.
+- **Solo se muestra: no cambia lo que debe el cliente** ni se factura. El panel avisa si el porcentaje pasa la tasa máxima del Banco Central (36,48 % anual en el 2.º semestre de 2026). El porcentaje lo debe confirmar la contadora.
 
 ## Lista para dejar Moriah (v21)
 
