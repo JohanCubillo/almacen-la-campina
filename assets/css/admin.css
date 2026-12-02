@@ -813,3 +813,12 @@ html.panel-cargando .pestanas, html.panel-cargando [role=tabpanel] { visibility:
 .ph-est--pagada, .ph-est--contado { background: #dff3e4; color: #17642f; }
 .ph-est--anulada { background: #eee; color: #666; text-decoration: line-through; }
 .ph-fac tr.fila--marca td { background: #fff7d6; }
+
+/* comprobantes rechazados por Hacienda (v40) */
+.aviso-rech { border: 2px solid #c62828; background: #fdecea; color: #6d1212; border-radius: 12px; padding: .75rem 1rem; margin: .5rem 0 1rem; }
+.aviso-rech p { margin: 0 0 .35rem; }
+.aviso-rech ul { margin: 0; padding-left: 1.1rem; }
+.fe-doc--rechazado { border-left: 4px solid #c62828; }
+.fe-doc__aviso { color: #a1170f; font-weight: 700; }
+.fe-doc__motivo { white-space: pre-line; background: #fff4f2; border-radius: 8px; padding: .4rem .6rem; margin-top: .25rem; font-size: .9em; }
+#feMsg, #feReemplazoInfo { white-space: pre-line; }

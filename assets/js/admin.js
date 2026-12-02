@@ -1668,7 +1668,34 @@
     const conCuanto = ps.filter((g) => g.metodo === "efectivo" && /^Pagó con /.test(g.nota || "")).map((g) => g.nota).at(-1);
     return `<small class="fila__pago">${U.esc(metodos)}</small>${conCuanto ? `<small class="fila__pago">${U.esc(conCuanto)}</small>` : ""}`;
   }
+  // v40: comprobantes que Hacienda rechazó y todavía no tienen reemplazo (no tienen validez)
+  async function revisarRechazados() {
+    const box = $("#feRechazados");
+    if (!box || !(V10 && FE?.activo) || !enLinea()) { if (box) box.hidden = true; return; }
+    const { data: rech, error } = await db.from("v_fe_documentos").select("id,pedido_id,tipo,consecutivo,referencia_id,parcial")
+      .eq("estado", "rechazado").eq("ambiente", FE.ambiente).in("tipo", ["01", "03", "04"]).order("id", { ascending: false }).limit(200);
+    if (error || !rech?.length) { box.hidden = true; return; }
+    const ids = [...new Set(rech.map((r) => r.pedido_id).filter(Boolean))];
+    const [o, p] = await Promise.all([
+      db.from("v_fe_documentos").select("id,pedido_id,tipo,estado,referencia_id,parcial,reemplaza_id").in("pedido_id", ids).neq("estado", "rechazado"),
+      db.from("pedidos").select("id,codigo,cliente_nombre,estado").in("id", ids)]);
+    if (o.error || p.error) { box.hidden = true; return; }
+    const otros = o.data || [], peds = new Map((p.data || []).map((x) => [x.id, x]));
+    const pend = rech.filter((r) => {
+      if (otros.some((x) => x.reemplaza_id === r.id)) return false;
+      if (["01", "04"].includes(r.tipo)) return peds.get(r.pedido_id)?.estado !== "anulada" && !otros.some((x) => ["01", "04"].includes(x.tipo) && x.id > r.id);
+      return !otros.some((x) => x.tipo === "03" && x.referencia_id === r.referencia_id && !!x.parcial === !!r.parcial && x.id > r.id);
+    });
+    box.hidden = !pend.length;
+    if (!pend.length) return;
+    box.innerHTML = `<p><b>${pend.length === 1 ? "1 comprobante rechazado" : pend.length + " comprobantes rechazados"} por Hacienda sin reemplazar.</b>
+        No tienen validez: abra la venta, lea el motivo, corrija y emita el de reemplazo.</p>
+      <ul>${pend.slice(0, 15).map((r) => { const v = peds.get(r.pedido_id);
+        return `<li><button type="button" class="enlace" data-rech-venta="${r.pedido_id}">${U.esc(FE_TIPO[r.tipo] || r.tipo)} N.º ${U.esc(String(r.consecutivo).slice(-10).replace(/^0+/, ""))} · venta ${U.esc(v?.codigo || r.pedido_id)}${v?.cliente_nombre ? " · " + U.esc(v.cliente_nombre) : ""}</button></li>`; }).join("")}</ul>`;
+  }
+  $("#feRechazados").addEventListener("click", (e) => { const b = e.target.closest("[data-rech-venta]"); if (b) abrirVenta(Number(b.dataset.rechVenta)); });
   async function cargarVentas() {
+    revisarRechazados();
     let qv = db.from("pedidos")
       .select("id,codigo,origen,revisado,cliente_nombre,cliente_telefono,estado,estado_pago,total,pagado_registrado,pagado_verificado,created_at,created_by,pagos(metodo,monto,anulado,nota)" + (V13 ? ",credito,vence" : "") + (V18 ? ",apartado,apartado_vence" : ""));
     if (V18) qv = qv.eq("saldo_inicial", false);       // lo que se debía en Moriah está en Crédito, no es venta
@@ -3894,7 +3921,14 @@
     return (V.fe || []).find((d) => ["01", "04"].includes(d.tipo) && d.estado !== "rechazado" && !d.anulado && d.ambiente === FE?.ambiente)
       || fePendientes().map(docSinRed)[0];
   }
+  // ¿hay un tiquete o factura válido hecho después de este rechazado? (los reemplazos de antes de v40 no llevan reemplaza_id)
+  const vigenteDespues = (d, docs) => docs.some((x) => x.id > d.id && ["01", "04"].includes(x.tipo) && x.estado !== "rechazado" && !x.sinRed);
+  function rechazadoPorReemplazar() {
+    const docs = (V.fe || []).filter((d) => d.ambiente === FE?.ambiente);
+    return docs.find((d) => ["01", "04"].includes(d.tipo) && d.estado === "rechazado" && !docs.some((x) => x.reemplaza_id === d.id) && !vigenteDespues(d, docs));
+  }
   function pintarFEVenta() {
+    $("#feReemplazoInfo").hidden = true;
     const docs = (V.fe || []).filter((d) => d.ambiente === FE?.ambiente).concat(fePendientes().map(docSinRed));
     $("#feDocs").innerHTML = docs.map((d) => {
       const [txt, cls] = FE_ESTADO[d.estado] || [d.estado, ""];
@@ -3905,12 +3939,20 @@
       if (!d.sinRed && enLinea()) acc.push(`<button type="button" class="enlace" data-fe="xml" data-id="${d.id}">XML</button>`);
       if (V29 && d.estado === "aceptado" && !d.sinRed && enLinea()) acc.push(`<button type="button" class="enlace" data-fe="correo" data-id="${d.id}">${V.correos?.[d.id]?.estado === "enviado" ? "Reenviar por correo" : "Enviar por correo"}</button>`);
       if (d.sinRed) acc.push(`<button type="button" class="enlace" data-fe="pendientes">Ver pendientes</button>`);
-      return `<li class="pago fe-doc ${d.anulado ? "pago--anulado" : ""}">
+      // v40: un rechazado no vale; el que lo sustituye lo cita (código 16)
+      const num = (x) => U.esc(String(x.consecutivo).slice(-10).replace(/^0+/, ""));
+      const suReemplazo = d.estado === "rechazado" ? docs.find((x) => x.reemplaza_id === d.id) : null;
+      const sustituye = d.reemplaza_id ? docs.find((x) => x.id === d.reemplaza_id) : null;
+      const sinReemplazo = d.estado === "rechazado" && !suReemplazo && !(["01", "04"].includes(d.tipo) && vigenteDespues(d, docs));
+      return `<li class="pago fe-doc ${d.anulado ? "pago--anulado" : ""}${sinReemplazo ? " fe-doc--rechazado" : ""}">
         <div class="pago__monto">${d.tipo === "03" ? "−" : ""}${fmt(d.total)}${d.parcial ? "<small>Nota de crédito</small><small>por devolución</small>" : `<small>${FE_TIPO[d.tipo] || d.tipo}</small>`}</div>
         <div class="pago__datos">
           <span>N.º <b>${U.esc(d.consecutivo.slice(-10).replace(/^0+/, ""))}</b> · ${fechaCR(d.fecha_emision, { dateStyle: "short", timeStyle: "short" })}${d.sinRed || String(d.clave).charAt(41) === "3" ? " · sin internet" : ""}</span>
           <span><span class="etq ${cls}">${txt}</span>${d.anulado ? ' <span class="etq">Anulado</span>' : ""}${d.ambiente === "pruebas" ? ' <span class="etq">Pruebas</span>' : ""}</span>
-          ${d.detalle ? `<span>${U.esc(d.detalle)}</span>` : ""}
+          ${suReemplazo ? `<span>Reemplazado por ${FE_TIPO[suReemplazo.tipo] || suReemplazo.tipo} N.º <b>${num(suReemplazo)}</b>.</span>` : ""}
+          ${sustituye ? `<span>Sustituye ${{ "01": "a la factura", "03": "a la nota de crédito", "04": "al tiquete" }[sustituye.tipo] || "al comprobante"} N.º ${num(sustituye)}, que Hacienda rechazó.</span>` : ""}
+          ${sinReemplazo ? `<span class="fe-doc__aviso">No tiene validez. Corrija lo que dice abajo y haga el ${d.tipo === "03" ? "de reemplazo" : "comprobante de reemplazo con los botones de abajo"}.</span>` : ""}
+          ${d.detalle && !suReemplazo ? `<span class="fe-doc__motivo">${U.esc(d.detalle)}</span>` : ""}
           ${correoDocHTML(V.correos?.[d.id])}
           <span class="fe-doc__clave">Clave ${U.esc(d.clave)}</span>
         </div>
@@ -3937,6 +3979,15 @@
     $("#btnFETiquete").textContent = sr ? "Hacer tiquete sin internet" : "Emitir tiquete";
     $("#btnFETiquete").hidden = !!V.exo;          // con exoneración solo factura
     $("#btnFEFactura").textContent = sr ? "Hacer factura sin internet" : "Emitir factura";
+    // v40: si Hacienda rechazó el anterior, el nuevo es su reemplazo
+    const rech = !sr && rechazadoPorReemplazar();
+    if (rech) {
+      $("#btnFETiquete").textContent = "Emitir tiquete de reemplazo";
+      $("#btnFEFactura").textContent = "Emitir factura de reemplazo";
+    }
+    $("#feReemplazoInfo").hidden = !rech;
+    if (rech) $("#feReemplazoInfo").textContent = `Hacienda rechazó ${rech.tipo === "01" ? "la factura" : "el tiquete"} N.º ${String(rech.consecutivo).slice(-10).replace(/^0+/, "")}. `
+      + "Primero corrija lo que dice el motivo (datos del cliente, CABYS o IVA del producto…) y luego emita el reemplazo: sale con otro número y cita al rechazado, como pide Hacienda.";
     $("#feSinRedInfo").hidden = !sr;
     if (sr) {
       const st = feRed(), q = st?.ambiente === FE?.ambiente ? quedanFE(st, "04") : 0;
@@ -3970,6 +4021,7 @@
     } finally {
       botones.forEach((b) => (b.disabled = false));
       pintarFEVenta();
+      revisarRechazados();
     }
   }
   // venta a crédito: el comprobante sale con condición crédito y el plazo hasta el vencimiento
@@ -4134,7 +4186,8 @@
     $("#boxDevoluciones").hidden = !devs.length;
     $("#listaDevoluciones").innerHTML = devs.map((d) => {
       const nc = (V.fe || []).find((f) => f.id === d.fe_documento_id);
-      const sinNc = !nc && FE?.activo && V10;
+      const ncRech = nc?.estado === "rechazado";
+      const sinNc = (!nc || ncRech) && FE?.activo && V10;
       return `<li class="pago">
         <div class="pago__monto">−${fmt(d.total)}<small>Devolución</small></div>
         <div class="pago__datos">
@@ -4142,8 +4195,9 @@
           <span>${(d.devolucion_items || []).map((x) => `${cantTxt(x.cantidad)} × ${U.esc(x.descripcion)}`).join(", ")}</span>
           <span>${Number(d.reintegro) > 0 ? `Se le devolvieron ${fmt(d.reintegro)} ${ETQ_REINT[d.metodo] || ""}` : "Sin devolver plata (rebajó lo que debía)"}</span>
           ${nc ? `<span>Nota de crédito N.º ${U.esc(String(nc.consecutivo).slice(-10).replace(/^0+/, ""))} · ${U.esc((FE_ESTADO[nc.estado] || [nc.estado])[0])}</span>` : ""}
+          ${ncRech && nc.detalle ? `<span class="fe-doc__motivo">${U.esc(nc.detalle)}</span>` : ""}
         </div>
-        <div class="pago__acc">${sinNc && puede("anular") && enLinea() ? `<button type="button" class="btn btn--sm btn--negro" data-dev-nc="${d.id}">Hacer la nota de crédito</button>` : ""}</div>
+        <div class="pago__acc">${sinNc && puede("anular") && enLinea() ? `<button type="button" class="btn btn--sm btn--negro" data-dev-nc="${d.id}">${ncRech ? "Hacer la nota de crédito de reemplazo" : "Hacer la nota de crédito"}</button>` : ""}</div>
       </li>`;
     }).join("");
   }

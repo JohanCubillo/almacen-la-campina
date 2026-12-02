@@ -45,6 +45,7 @@ En línea: https://johancubillo.github.io/almacen-la-campina/
 18n. **SQL Editor → New query** → pegar `supabase/v37_sin_abonado_moriah.sql` → **Run** (después de v36). Quita el medio de pago "Abonado en Moriah".
 18o. **SQL Editor → New query** → pegar `supabase/v38_condiciones_credito.sql` → **Run** (después de v37), y publicar la función **`facturar`**. En **Datos del negocio → Condiciones de las ventas a crédito** se escribe el texto: sale en el recibo y en el PDF de las ventas a crédito, con líneas para Nombre, Firma y N.º de cédula.
 18p. **SQL Editor → New query** → pegar `supabase/v39_proveedores_ordenes.sql` → **Run** (después de v38). Historial de compras por proveedor y órdenes de compra.
+18q. **SQL Editor → New query** → pegar `supabase/v40_reemplazo_rechazados.sql` → **Run** (después de v39) y publicar la función **`facturar`**. Comprobantes rechazados: motivo claro y reemplazo con el código 16.
 19. *(Cuando se vaya a facturar desde el panel)* **SQL Editor → New query** → pegar `supabase/v10_facturacion.sql` → **Run**, y seguir **FACTURACION.md** (función `facturar` y secretos de Hacienda).
 20. **Authentication → Users → Add user** (correo + contraseña de 12+ caracteres, *Auto Confirm*).
 21. Registrar al administrador (el dueño):
@@ -343,6 +344,12 @@ Pestaña **Compras** (administrador o empleado con permiso *Compras y proveedore
 2. **Imprimir** o **WhatsApp** (al teléfono del proveedor; si no tiene, se escoge el contacto). La orden queda marcada como mandada.
 3. Cuando llega la mercadería: **Hacer la entrada** abre la entrada de mercadería con los productos de la orden. Se corrigen cantidades y costos con la factura y se quita lo que no llegó. Al guardar, la orden queda **Recibida**. Si después se anula esa entrada, la orden vuelve a *Pendiente*.
 4. La orden no cambia el inventario ni lo que se le debe al proveedor: eso pasa con la entrada.
+
+**Comprobantes rechazados por Hacienda (v40):** un comprobante rechazado **no tiene validez** (no hace falta nota de crédito), pero la venta queda sin comprobante hasta que se haga el de reemplazo.
+- En la venta, el rechazado sale en rojo con **Por qué** (los errores que mandó Hacienda, uno por renglón) y **Qué hacer** (por ejemplo: revisar el CABYS del producto, los datos del cliente o la actividad económica). El XML de respuesta se baja con **XML**.
+- Se corrige lo que dice el motivo y se toca **Emitir tiquete de reemplazo** o **Emitir factura de reemplazo** (con la factura se pueden corregir los datos del cliente). El nuevo sale con otro número y cita al rechazado en *Información de referencia* (tipo 10, código 16), como pide Hacienda desde el 1 de noviembre de 2026.
+- Una **nota de crédito** rechazada se reemplaza igual: con **Anular con nota de crédito** de nuevo o, en una devolución, con **Hacer la nota de crédito de reemplazo**.
+- Arriba de **Pedidos y ventas** sale un aviso rojo con todos los comprobantes rechazados que todavía no tienen reemplazo; al tocarlos abre la venta.
 
 ## Lista para dejar Moriah (v21)
 

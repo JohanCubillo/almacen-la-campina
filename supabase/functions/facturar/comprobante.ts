@@ -68,6 +68,51 @@ export type Pago = { metodo: string; monto: number };
 export type Receptor = { tipo_id?: string | null; identificacion?: string | null; nombre: string; correo?: string | null };
 export type Referencia = { tipo: string; clave: string; fecha: string; codigo: string; razon: string };
 
+// Comprobante que Hacienda rechazó y que el nuevo sustituye (anexos 4.4, cambios de noviembre 2026):
+// TipoDocIR 10 = comprobante electrónico rechazado por el Ministerio de Hacienda, Código 16 = sustituye comprobante rechazado.
+// La fecha va tal cual salió en el comprobante rechazado.
+export type Rechazado = { clave: string; fechaEmision: string };
+export function refRechazado(r: Rechazado) {
+  return { tipoDoc: "10", numero: r.clave, fechaEmision: r.fechaEmision, codigo: "16",
+           razon: "Sustituye comprobante electrónico rechazado por Hacienda" };
+}
+
+// ---------- motivo del rechazo, en palabras claras ----------
+// Hacienda manda el detalle en <DetalleMensaje>, a veces como tabla: «-37, "mensaje", 0, 0».
+const PISTAS: [RegExp, string][] = [
+  [/ya (fue|ha sido) (recibid|procesad|registrad)|duplicad|clave.{0,40}(existe|utilizad)/i, "Hacienda dice que esa clave ya la recibió: no lo vuelva a emitir sin revisar en Consultar."],
+  [/cabys/i, "Revise el código CABYS del producto (Productos → editar): tiene que existir en el catálogo de Hacienda."],
+  [/actividad/i, "Revise el código de actividad económica en Facturación → Datos del emisor (tiene que estar inscrita en Hacienda)."],
+  [/receptor|identificaci[oó]n|c[eé]dula|nombre del cliente/i, "Revise los datos del cliente: tipo y número de identificación y nombre. Corríjalos con “Emitir factura”."],
+  [/correo/i, "Revise el correo del cliente."],
+  [/tarifa|impuesto|iva/i, "Revise la tarifa de IVA del producto: tiene que ser la que corresponde a su CABYS."],
+  [/exonera/i, "Revise los datos de la exoneración de la venta (número, fecha, porcentaje y CABYS autorizados)."],
+  [/firma|certificado|llave|xades/i, "Problema con la llave criptográfica: revise que esté vigente y que sea del mismo emisor."],
+  [/fecha/i, "Revise la fecha y la hora de la compu: el comprobante salió con una fecha que Hacienda no acepta."],
+  [/medio ?de ?pago|mediopago/i, "Revise cómo se anotó el pago de la venta."],
+  [/total|monto|suma|resumen|subtotal/i, "Hay una diferencia en los montos: revise precios, descuentos y cantidades."],
+  [/consecutivo/i, "Hay un problema con el número consecutivo: avise a soporte antes de volver a emitir."],
+];
+function sinEntidades(t: string) {
+  return t.replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n))).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCharCode(parseInt(n, 16)))
+    .replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").replace(/\r/g, "");
+}
+export function motivoRechazo(xml: string | null | undefined): string | null {
+  if (!xml) return null;
+  const det = /<(?:\w+:)?DetalleMensaje>([\s\S]*?)<\/(?:\w+:)?DetalleMensaje>/i.exec(xml);
+  const t = det ? sinEntidades(det[1]) : "";
+  let lista = [...t.matchAll(/^\s*\[?\s*(-?\d+)\s*,\s*"([\s\S]*?)"\s*,\s*-?\d+\s*,\s*-?\d+\s*\]?\s*$/gm)].map((x) => x[2].trim());
+  if (!lista.length) {
+    lista = t.split(/\n+/).map((x) => x.replace(/^[\s\[\]]+|[\s\[\]]+$/g, "").trim())
+      .filter((x) => x && !/^codigo,\s*mensaje/i.test(x) && !/procesado en el ambiente de pruebas|no tiene validez para fines tributarios|tiene los siguientes errores/i.test(x));
+  }
+  lista = [...new Set(lista.map((x) => x.replace(/\s+/g, " ").slice(0, 300)))].slice(0, 8);
+  if (!lista.length) return "Hacienda lo rechazó sin dar el detalle. Descargue el XML de respuesta o use “Consultar” de nuevo.";
+  const todo = lista.join(" ");
+  const pistas = [...new Set(PISTAS.filter(([re]) => re.test(todo)).map(([, p]) => p))].slice(0, 3);
+  return "Por qué:\n" + lista.map((x) => "• " + x).join("\n") + (pistas.length ? "\nQué hacer:\n" + pistas.map((x) => "• " + x).join("\n") : "");
+}
+
 export class ErrorComprobante extends Error {}
 const falla = (m: string): never => { throw new ErrorComprobante(m); };
 
@@ -196,6 +241,7 @@ export type Comprobante = {
 export function armarComprobante(op: {
   tipo: "01" | "04"; numero: number; emisor: Emisor; lineas: Linea[]; pagos?: Pago[];
   receptor?: Receptor | null; credito?: { dias: number } | null; fecha?: Date; sinInternet?: SinInternet | null;
+  reemplaza?: Rechazado | null;
 }): Comprobante {
   const faltan = revisarEmisor(op.emisor);
   if (faltan.length) falla("Faltan datos del emisor: " + faltan.join(", ") + ".");
@@ -215,6 +261,7 @@ export function armarComprobante(op: {
     ...(op.credito ? { plazoCredito: String(dias) } : {}),
     detalleServicio: items,
     resumenFactura,
+    ...(op.reemplaza ? { informacionReferencia: [refRechazado(op.reemplaza)] } : {}),
   };
   const xml = op.tipo === "01" ? buildFacturaXml(doc as never) : buildTiqueteXml(doc as never);
   return { tipo: op.tipo, clave: doc.clave as string, consecutivo: doc.numeroConsecutivo as string, fechaEmision: doc.fechaEmision as string,
@@ -224,7 +271,7 @@ export function armarComprobante(op: {
 // Nota de crédito (03) que anula por completo un tiquete o factura aceptado
 export function armarNotaCredito(op: {
   numero: number; emisor: Emisor; original: { tipo: string; clave: string; fechaEmision: string; doc: Record<string, unknown> };
-  motivo: string; nombreCliente?: string; fecha?: Date;
+  motivo: string; nombreCliente?: string; fecha?: Date; reemplaza?: Rechazado | null;
 }): Comprobante {
   const faltan = revisarEmisor(op.emisor);
   if (faltan.length) falla("Faltan datos del emisor: " + faltan.join(", ") + ".");
@@ -243,7 +290,7 @@ export function armarNotaCredito(op: {
     informacionReferencia: [{
       tipoDoc: op.original.tipo, numero: op.original.clave, fechaEmision: op.original.fechaEmision,
       codigo: "01", razon,                                   // 01 = anula documento de referencia
-    }],
+    }, ...(op.reemplaza ? [refRechazado(op.reemplaza)] : [])],
   };
   const res = o.resumenFactura as Record<string, number>;
   const xml = buildNotaCreditoXml(doc as never);
@@ -256,6 +303,7 @@ export function armarNotaCredito(op: {
 export function armarNotaCreditoParcial(op: {
   numero: number; emisor: Emisor; original: { tipo: string; clave: string; fechaEmision: string; doc: Record<string, unknown> };
   renglones: { indice: number; cantidad: number }[]; motivo: string; metodo?: string | null; nombreCliente?: string; fecha?: Date;
+  reemplaza?: Rechazado | null;
 }): Comprobante {
   const faltan = revisarEmisor(op.emisor);
   if (faltan.length) falla("Faltan datos del emisor: " + faltan.join(", ") + ".");
@@ -300,7 +348,7 @@ export function armarNotaCreditoParcial(op: {
     informacionReferencia: [{
       tipoDoc: op.original.tipo, numero: op.original.clave, fechaEmision: op.original.fechaEmision,
       codigo: "06", razon,                                   // 06 = devolución de mercancía
-    }],
+    }, ...(op.reemplaza ? [refRechazado(op.reemplaza)] : [])],
   };
   const xml = buildNotaCreditoXml(doc as never);
   return { tipo: "03", clave: doc.clave as string, consecutivo: doc.numeroConsecutivo as string, fechaEmision: doc.fechaEmision as string,
@@ -525,6 +573,8 @@ export async function consultar(http: HttpClient, clave: string) {
   const s = await getStatus(http, clave);
   const estado = s.status === "aceptado" ? "aceptado" : s.status === "rechazado" ? "rechazado"
     : s.status === "error" ? "error" : "procesando";
-  const motivo = s.responseXml ? extractRejectionReason(s.responseXml) : undefined;
+  // motivo en palabras claras; si no se puede leer, el de la librería
+  const motivo = !["rechazado", "error"].includes(estado) ? undefined
+    : (motivoRechazo(s.responseXml) || (s.responseXml ? extractRejectionReason(s.responseXml) : undefined));
   return { estado, respuestaXml: s.responseXml || null, motivo: motivo || null };
 }
