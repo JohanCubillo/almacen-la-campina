@@ -47,6 +47,7 @@ En línea: https://johancubillo.github.io/almacen-la-campina/
 18p. **SQL Editor → New query** → pegar `supabase/v39_proveedores_ordenes.sql` → **Run** (después de v38). Historial de compras por proveedor y órdenes de compra.
 18q. **SQL Editor → New query** → pegar `supabase/v40_reemplazo_rechazados.sql` → **Run** (después de v39) y publicar la función **`facturar`**. Comprobantes rechazados: motivo claro y reemplazo con el código 16.
 18r. **SQL Editor → New query** → pegar `supabase/v41_interes_mora.sql` → **Run** (después de v40). Interés por mora que se puede encender en Datos del negocio.
+18s. **SQL Editor → New query** → pegar `supabase/v42_sesion.sql` → **Run** (después de v41). En **Datos del negocio → Sesión** se escoge cuánto dura la sesión sin uso (de 30 minutos a 12 horas; viene en 4 horas).
 19. *(Cuando se vaya a facturar desde el panel)* **SQL Editor → New query** → pegar `supabase/v10_facturacion.sql` → **Run**, y seguir **FACTURACION.md** (función `facturar` y secretos de Hacienda).
 20. **Authentication → Users → Add user** (correo + contraseña de 12+ caracteres, *Auto Confirm*).
 21. Registrar al administrador (el dueño):

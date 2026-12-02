@@ -575,6 +575,19 @@
             <p class="ayuda" id="interesAyuda">Interés simple, día por día, solo sobre lo que se debe después del vencimiento; cada abono lo baja desde ese día. <b>Solo se muestra</b> en Crédito y en el mensaje de cobro: no cambia lo que debe el cliente. Pregunte el porcentaje a la contadora.</p>
             <p class="msg msg--error" id="interesTope" hidden></p>
           </fieldset>
+          <fieldset id="boxSesion" hidden>
+            <legend>Sesión</legend>
+            <label>Cerrar la sesión después de este tiempo sin usar el panel
+              <select name="sesion_minutos">
+                <option value="30">30 minutos</option>
+                <option value="60">1 hora</option>
+                <option value="120">2 horas</option>
+                <option value="240">4 horas</option>
+                <option value="480">8 horas (un día de trabajo)</option>
+                <option value="720">12 horas</option>
+              </select></label>
+            <p class="ayuda">Vale para todos los usuarios. Si se cierra con una venta a medias sin guardar, el panel espera a que la terminen. Más tiempo es más cómodo, pero si la compu queda sola otra persona puede usar la sesión abierta.</p>
+          </fieldset>
           <button class="btn btn--negro" type="submit">Guardar datos</button>
           <p class="msg" id="ajMsg" role="status"></p>
         </form>
