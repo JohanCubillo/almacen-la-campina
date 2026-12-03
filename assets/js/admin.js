@@ -3088,7 +3088,7 @@
     // v45: descuentos con el código de autorización (se pide cada vez): sin él no se baja; con él, hasta el costo
     const conCodigo = pideAutorizar("descuento");
     const autorizado = conCodigo && conAut;
-    if (conCodigo) minimo = autorizado ? (costo != null ? Math.min(costo, base) : 0.01) : base;
+    if (conCodigo) minimo = autorizado ? r2(base * (1 - pct / 100)) : base;     // con el código, hasta el máximo % (y nunca bajo el costo)
     const porCosto = costo != null && Math.min(costo, base) > minimo;
     if (porCosto) minimo = Math.min(costo, base);
     return { base, pct, minimo, costo, porCosto, conCodigo, autorizado };
@@ -3099,8 +3099,14 @@
     const { base, pct, minimo, costo, porCosto, conCodigo, autorizado } = limitesPrecio(it), admin = esAdministradorReal();
     $("#precioProd").textContent = it.descripcion;
     $("#precioNuevo").value = it.precio_unit;
+    // v46: el descuento se pone en %; quien necesita el código solo puede poner el %
+    const pctAhora = base > 0 && it.precio_unit < base ? Math.round((1 - it.precio_unit / base) * 1000) / 10 : 0;
+    $("#precioPct").value = pctAhora || "";
+    $("#precioPct").max = admin ? 90 : pct;
+    $("#precioPct").dataset.base = base;
+    $("#precioNuevo").readOnly = conCodigo;
     $("#precioInfo").textContent = `Precio normal ${fmt(base)}.`
-      + (conCodigo ? " Para bajarlo hace falta el código de autorización."
+      + (conCodigo ? ` Descuento de hasta ${pct} %, con el código de autorización.`
         : minimo < base - 0.005 ? ` Se puede bajar hasta ${fmt(minimo)}${porCosto ? " (el costo)" : conCodigo ? " (autorizado)" : ` (${pct} %)`}.` : " No se puede bajar.")
       + (admin && costo != null ? ` Costo ${fmt(costo)}.` : "")
       + (admin ? " Usted es administrador: puede bajarlo más, con confirmación." : "");
@@ -3108,8 +3114,17 @@
     $("#precioCatLbl").hidden = !puede("precios") || !enLinea() || !!V.local;
     $("#precioMsg").textContent = "";
     $("#dlgPrecio").showModal();
-    $("#precioNuevo").focus(); $("#precioNuevo").select();
+    $("#precioPct").focus(); $("#precioPct").select();
   }
+  // el % y el precio se llenan uno con el otro
+  $("#precioPct").addEventListener("input", () => {
+    const base = Number($("#precioPct").dataset.base) || 0, p = Math.max(0, Number($("#precioPct").value) || 0);
+    if (base > 0) $("#precioNuevo").value = r2(base * (1 - p / 100));
+  });
+  $("#precioNuevo").addEventListener("input", () => {
+    const base = Number($("#precioPct").dataset.base) || 0, v = Number($("#precioNuevo").value) || 0;
+    $("#precioPct").value = base > 0 && v > 0 && v < base ? Math.round((1 - v / base) * 1000) / 10 : "";
+  });
   $("#formPrecio").addEventListener("submit", async (e) => {
     if (e.submitter?.value !== "si") return;            // Cancelar: cierra sin más
     e.preventDefault();
@@ -3118,6 +3133,11 @@
     const val = r2(Number($("#precioNuevo").value));
     if (!(val > 0)) { msg.textContent = "Escriba el precio."; return; }
     let { base, pct, minimo, costo, porCosto, conCodigo, autorizado } = limitesPrecio(it);
+    // v46: con el código, el descuento va en % y hasta el máximo
+    if (conCodigo) {
+      const p = Number($("#precioPct").value) || 0;
+      if (p < 0 || p > pct) { msg.textContent = `El descuento es de 0 a ${pct} %.`; $("#precioPct").focus(); return; }
+    }
     // v45: cada descuento pide el código de autorización (menos al administrador)
     if (val < base - 0.005 && conCodigo) {
       if (!(await autorizado_("descuento", `${it.descripcion}: ${fmt(base)} → ${fmt(val)} · ${V.pedido?.codigo || "venta nueva"}`))) return;
@@ -3126,7 +3146,7 @@
     }
     if (val < minimo - 0.005) {
       if (!esAdministradorReal()) {
-        msg.textContent = porCosto ? `No se puede vender por debajo del costo: lo mínimo es ${fmt(minimo)}. Pídale al administrador.`
+        msg.textContent = porCosto ? `No se puede vender por debajo del costo: lo mínimo es ${fmt(minimo)} (${Math.floor((1 - minimo / base) * 1000) / 10} %). Pídale al administrador.`
           : minimo < base - 0.005 ? `No se puede bajar más de ${pct} %: lo mínimo es ${fmt(minimo)}. Pídale al administrador.` : "No se puede bajar el precio. Pídale al administrador.";
         return;
       }
