@@ -30,3 +30,7 @@ create or replace view public.v_clientes_credito with (security_invoker = true) 
             max(p.created_at) as ultima_compra
        from public.pedidos p
       where p.cliente_id = c.id and p.credito and p.estado <> 'anulada') s on true;
+
+-- estas tablas dan permiso columna por columna: la nueva también
+grant insert (actividad), update (actividad) on public.clientes to authenticated;
+grant insert (actividad), update (actividad) on public.facturas to authenticated;
