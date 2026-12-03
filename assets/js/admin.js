@@ -1042,12 +1042,20 @@
   });
 
   const dlg = $("#dlgProd"), fp = $("#formProd");
+  $("#btnCopiarEnlace").addEventListener("click", async () => {
+    const u = $("#prodEnlaceUrl").href;
+    try { await navigator.clipboard.writeText(u); toast("Enlace copiado. Péguelo en WhatsApp, Facebook o en la historia de Instagram."); }
+    catch { window.prompt("Copie el enlace:", u); }
+  });
   function abrirProducto(p) {
     fp.reset();
     $("#prodMsg").textContent = "";
     $("#dlgTitulo").textContent = p ? "Editar producto" : "Nuevo producto";
     $("#btnGuardarProd").textContent = p ? "Guardar cambios" : "Guardar producto";
     fp.id.value = p?.id || "";
+    // la página del producto para compartir (la arma GitHub cada 3 horas; un producto nuevo aparece en la próxima)
+    $("#prodEnlace").hidden = !p?.id || p.activo === false;
+    if (p?.id) { const u = `${location.origin}/p/${p.id}/`; $("#prodEnlaceUrl").href = u; $("#prodEnlaceUrl").textContent = u.replace(/^https?:\/\//, "").replace("xn--lacampiacr-z9a.com", "lacampiñacr.com"); }
     fp.nombre.value = p?.nombre || "";
     fp.descripcion.value = p?.descripcion || "";
     fp.precio.value = p?.precio ?? "";

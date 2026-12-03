@@ -1,0 +1,48 @@
+# Una página por producto (p/<id>/) para compartir con foto, nombre y precio.
+# Corre sola cada 3 horas y también a mano: Actions → "Páginas de productos" → Run workflow.
+# Lee solo el catálogo público (la llave pública de assets/js/config.js): no usa secretos.
+# Si algo cambió (precio, foto, nombre, productos nuevos o desactivados) lo sube a main
+# y GitHub Pages lo publica en uno o dos minutos.
+name: Páginas de productos
+
+on:
+  schedule:
+    - cron: "17 */3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: paginas-productos
+  cancel-in-progress: false
+
+jobs:
+  generar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar Pillow (imágenes de vista previa)
+        run: pip install --quiet pillow
+
+      - name: Generar las páginas
+        run: python3 herramientas/paginas_productos.py
+
+      - name: Subir lo que cambió
+        run: |
+          git add -A p assets/img/p sitemap.xml
+          if git diff --cached --quiet; then
+            echo "Sin cambios."
+            exit 0
+          fi
+          git -c user.name="La Campiña (automático)" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Páginas de productos (automático)"
+          git push -q origin HEAD:main
