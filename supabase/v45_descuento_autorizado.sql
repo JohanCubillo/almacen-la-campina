@@ -1,10 +1,57 @@
 -- =========================================================
---  v45 · Descuentos con el código de quien autoriza
---  Si el administrador lo pide (Datos del negocio › Autorizaciones › Descuentos), en la venta
---  nadie (menos el administrador) baja un precio sin el código de alguien que autoriza.
---  Con el código se puede bajar hasta el costo; el permiso dura 30 minutos en esa sesión y la
---  rebaja queda anotada en la venta (así se puede volver a guardar sin pedir el código otra vez).
+--  v45 · Código de autorización del almacén y descuentos autorizados
+--  - Un solo código del almacén, siempre el mismo: el administrador lo ve (y lo cambia cuando
+--    quiera) en Datos del negocio. Sirve para todo lo que pide autorización (notas de crédito,
+--    crédito, estados de cuenta, descuentos). El código personal de alguien con "Autoriza" también sirve.
+--  - Descuentos: si el administrador lo pide, en la venta nadie (menos el administrador) baja un
+--    precio sin el código. Con él se puede bajar hasta el costo; el permiso dura 30 minutos en esa
+--    sesión y la rebaja queda anotada en la venta (se puede volver a guardar sin pedirlo otra vez).
 -- =========================================================
+
+-- el código del almacén (lo ve solo el administrador)
+create table if not exists public.codigo_autorizacion (
+  id          smallint primary key default 1 check (id = 1),
+  codigo      text not null check (codigo ~ '^[0-9]{4,6}$'),
+  cambiado_at timestamptz not null default now()
+);
+alter table public.codigo_autorizacion enable row level security;
+insert into public.codigo_autorizacion (id, codigo)
+values (1, lpad((floor(random() * 900000) + 100000)::int::text, 6, '0')) on conflict do nothing;
+
+create or replace function public.codigo_autorizacion_ver()
+returns jsonb language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.es_administrador() then raise exception 'Solo el administrador ve el código.' using errcode = '42501'; end if;
+  return (select jsonb_build_object('codigo', codigo, 'cambiado_at', cambiado_at) from public.codigo_autorizacion where id = 1);
+end $$;
+
+create or replace function public.codigo_autorizacion_poner(p_codigo text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare v text := nullif(btrim(coalesce(p_codigo, '')), '');
+begin
+  if not public.es_administrador() then raise exception 'Solo el administrador cambia el código.' using errcode = '42501'; end if;
+  if v is null then v := lpad((floor(random() * 900000) + 100000)::int::text, 6, '0'); end if;   -- vacío: uno nuevo al azar
+  if v !~ '^[0-9]{4,6}$' then raise exception 'El código son de 4 a 6 números.'; end if;
+  if v ~ '^(\d)\1+$' or '0123456789' like '%' || v || '%' or '9876543210' like '%' || v || '%' then
+    raise exception 'Ese código es muy fácil de adivinar (1111, 1234…). Use otro.';
+  end if;
+  update public.codigo_autorizacion set codigo = v, cambiado_at = now() where id = 1;
+  insert into public.auditoria (user_id, quien, tabla, accion, registro, etiqueta, cambios, origen)
+  select auth.uid(), coalesce(nullif(a.nombre, ''), 'Administrador'), 'codigo_autorizacion', 'UPDATE', '1', 'Código de autorización',
+         '{"codigo": ["(oculto)", "(oculto)"]}'::jsonb, 'código de autorización'
+    from public.admins a where a.user_id = auth.uid();
+  return jsonb_build_object('codigo', v);
+end $$;
+
+-- copia para revisar sin internet: también el código del almacén (solo su huella, no el número)
+create or replace function public.personal_local()
+returns jsonb language sql stable security definer set search_path = '' as $$
+  select case when public.es_personal() then jsonb_build_object(
+    'sal', (select sal from public.personal_conf where id = 1),
+    'codigo_aut', (select public.hash_pin(c.codigo, p.sal) from public.codigo_autorizacion c, public.personal_conf p where c.id = 1 and p.id = 1),
+    'lista', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'nombre', nombre, 'pin', pin, 'vende', vende, 'cobra', cobra, 'autoriza', autoriza)
+                       order by nombre) from public.personal where activo), '[]'::jsonb)) end;
+$$;
 
 -- permisos de autorización vigentes (por usuario del panel)
 create table if not exists public.autorizaciones_vigentes (
@@ -54,11 +101,19 @@ returns jsonb language plpgsql security definer set search_path = '' as $$
 declare r jsonb; v_quien text;
 begin
   if p_que not in ('nc', 'credito', 'estado_cuenta', 'descuento') then raise exception 'No se sabe qué autorizar.'; end if;
-  r := public.personal_quien(p_codigo, 'autoriza');
-  if not coalesce((r ->> 'ok')::boolean, false) then return r; end if;
+  if not public.es_personal() then raise exception 'Sin permiso.' using errcode = '42501'; end if;
+  -- el código del almacén (con el mismo control de intentos malos que los códigos personales)
+  if exists (select 1 from public.codigo_autorizacion where id = 1 and codigo = coalesce(p_codigo, ''))
+     and not exists (select 1 from public.personal_intentos where user_id = auth.uid() and bloqueo_hasta > now()) then
+    update public.personal_intentos set fallos = 0, bloqueo_hasta = null where user_id = auth.uid();
+    r := jsonb_build_object('ok', true, 'id', null, 'nombre', 'código del almacén', 'autoriza', true);
+  else
+    r := public.personal_quien(p_codigo, 'autoriza');
+    if not coalesce((r ->> 'ok')::boolean, false) then return r; end if;
+  end if;
   select coalesce(nullif(a.nombre, ''), 'Usuario') into v_quien from public.admins a where a.user_id = auth.uid();
   insert into public.auditoria (user_id, quien, tabla, accion, registro, etiqueta, cambios, origen, motivo)
-  values (auth.uid(), coalesce(v_quien, 'Usuario'), 'autorizaciones', 'INSERT', r ->> 'id', left(nullif(btrim(coalesce(p_detalle, '')), ''), 120),
+  values (auth.uid(), coalesce(v_quien, 'Usuario'), 'autorizaciones', 'INSERT', coalesce(r ->> 'id', 'almacen'), left(nullif(btrim(coalesce(p_detalle, '')), ''), 120),
           jsonb_build_object('autorizo', r ->> 'nombre', 'que', p_que), 'autorización', null);
   if p_que = 'descuento' then
     insert into public.autorizaciones_vigentes (user_id, que, persona, hasta) values (auth.uid(), 'descuento', r ->> 'nombre', now() + interval '30 minutes')
@@ -146,6 +201,10 @@ alter table public.ajustes add constraint ajuste_v43 check (
   (clave <> 'codigo_personal' or valor in ('si', 'no'))
   and (clave <> 'autorizar' or valor ~ '^((nc|credito|estado_cuenta|descuento)(,(nc|credito|estado_cuenta|descuento))*)?$'));
 
+revoke all on function public.codigo_autorizacion_ver() from public, anon;
+revoke all on function public.codigo_autorizacion_poner(text) from public, anon;
+grant execute on function public.codigo_autorizacion_ver() to authenticated;
+grant execute on function public.codigo_autorizacion_poner(text) to authenticated;
 revoke all on function public.autorizacion_vigente(text) from public, anon;
 revoke all on function public.pide_autorizacion(text) from public, anon;
 grant execute on function public.autorizacion_vigente(text) to authenticated;

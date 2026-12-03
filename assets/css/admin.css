@@ -848,3 +848,7 @@ dl.atajos kbd { font: 700 .85rem/1 ui-monospace, monospace; padding: .25em .5em;
 .personal-btns { display: flex; gap: .5rem; flex-wrap: wrap; }
 .atendio-info { font-size: .9em; color: #444; margin: .25rem 0 0; }
 .recep-busca--alerta { color: #9A3B00; font-weight: 600; }
+.cod-aut { border: 1px solid #ddd; border-radius: 8px; padding: .6rem .8rem; margin: .5rem 0 .75rem; }
+.cod-aut__num { font-size: 1.15em; letter-spacing: .15em; margin: 0 .4em; }
+.cod-aut__cambiar { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+.cod-aut__cambiar input { max-width: 14rem; }

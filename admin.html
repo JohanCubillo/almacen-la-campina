@@ -593,7 +593,17 @@
             <legend>Código de cada persona y autorizaciones</legend>
             <label class="check"><input type="checkbox" name="codigo_personal" /> Pedir el código de la persona al vender y al cobrar</label>
             <p class="ayuda">Las compus entran con un usuario de puesto (por ejemplo ventas1, ventas2, caja). Antes de mandar una venta a caja, quien la hizo pone su código; en caja, quien cobra pone el suyo. Los dos nombres salen en la venta, en el recibo y en la factura electrónica. Las personas y sus códigos se agregan abajo, en <b>Personal</b>.</p>
-            <p class="ayuda"><b>Necesita el código de alguien que autoriza</b> (marcado “Autoriza” en Personal; el administrador no lo necesita):</p>
+            <div class="cod-aut" id="boxCodAut">
+              <p class="ayuda">Código de autorización del almacén (siempre el mismo; déselo a quien usted quiera):
+                <b id="codAutVer" class="cod-aut__num">••••••</b>
+                <button type="button" class="enlace" id="btnCodAutVer">Ver</button></p>
+              <div class="cod-aut__cambiar">
+                <input id="codAutNuevo" type="text" inputmode="numeric" maxlength="6" placeholder="Nuevo (4 a 6 números)" autocomplete="off" />
+                <button type="button" class="btn btn--sm btn--linea" id="btnCodAutCambiar">Cambiar código</button>
+              </div>
+              <p class="msg" id="codAutMsg" role="status"></p>
+            </div>
+            <p class="ayuda"><b>Necesita el código de autorización</b> (el del almacén, o el personal de alguien con “Autoriza”; el administrador no lo necesita):</p>
             <label class="check"><input type="checkbox" name="autorizar" value="descuento" /> Descuentos (bajar el precio de un producto en la venta, hasta el costo)</label>
             <label class="check"><input type="checkbox" name="autorizar" value="nc" /> Notas de crédito (anular una venta facturada o devolver productos)</label>
             <label class="check"><input type="checkbox" name="autorizar" value="credito" /> Ventas a crédito</label>
