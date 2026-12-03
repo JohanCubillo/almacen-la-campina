@@ -65,7 +65,12 @@ function fechaEx(f: string) {
   return /[+-]\d{2}:\d{2}$|Z$/.test(s) ? s.replace(/\.\d+/, "").replace(/Z$/, "-00:00") : s.replace(/\.\d+$/, "") + "-06:00";
 }
 export type Pago = { metodo: string; monto: number };
-export type Receptor = { tipo_id?: string | null; identificacion?: string | null; nombre: string; correo?: string | null };
+export type Receptor = { tipo_id?: string | null; identificacion?: string | null; nombre: string; correo?: string | null; actividad?: string | null };
+// actividad económica del cliente (la que da Hacienda: 4752.1); va en la factura si la tiene
+const actividadReceptor = (r: Receptor | null | undefined) => {
+  const a = String(r?.actividad || "").trim();
+  return /^([0-9]{4}\.[0-9]|[0-9]{6})$/.test(a) ? a : null;
+};
 export type Referencia = { tipo: string; clave: string; fecha: string; codigo: string; razon: string };
 
 // Comprobante que Hacienda rechazó y que el nuevo sustituye (anexos 4.4, cambios de noviembre 2026):
@@ -256,6 +261,7 @@ export function armarComprobante(op: {
   if (!op.credito) resumenFactura.medioPago = repartirPagos(op.pagos, resumen.totalComprobante);
   const doc: Record<string, unknown> = {
     ...cabecera(op.tipo, op.numero, fecha, op.emisor, op.sinInternet),
+    ...(op.tipo === "01" && actividadReceptor(op.receptor) ? { codigoActividadReceptor: actividadReceptor(op.receptor) } : {}),
     ...(receptor ? { receptor } : {}),
     condicionVenta: op.credito ? "02" : "01",
     ...(op.credito ? { plazoCredito: String(dias) } : {}),

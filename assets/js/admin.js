@@ -3769,6 +3769,34 @@
   $$("[data-cerrar-cliente]").forEach((b) => b.addEventListener("click", () => $("#dlgCliente").close()));
 
   let cliVentas = [], cliAbonos = [];
+  // v44: al escribir la cédula, Hacienda trae el nombre, el tipo y las actividades
+  let cliAuto = false;
+  $("#formCliente").identificacion.addEventListener("input", (e) => {
+    const f = e.target.form, id = U.soloDigitos(e.target.value), info = $("#cliBusca");
+    clearTimeout(abrirCliente.t);
+    if (id.length === 9) f.tipo_id.value = "fisica";
+    else if (id.length === 10) f.tipo_id.value = id.startsWith("3") ? "juridica" : f.tipo_id.value === "nite" ? "nite" : "juridica";
+    else if (id.length >= 11) f.tipo_id.value = "dimex";
+    if (cliAuto) { f.nombre.value = ""; cliAuto = false; }
+    info.textContent = ""; info.className = "ayuda recep-busca";
+    if (id.length < 9) { ponerActividades(f.actividad, $("#cliActLbl"), [], ""); return; }
+    if (!enLinea()) return;
+    abrirCliente.t = setTimeout(async () => {
+      info.textContent = "Buscando en Hacienda…";
+      try {
+        const r = await consultarHacienda(id);
+        if (U.soloDigitos(f.identificacion.value) !== id) return;
+        if (!r.encontrado) { info.textContent = "No aparece inscrito en Hacienda. Escriba el nombre como sale en la cédula."; ponerActividades(f.actividad, $("#cliActLbl"), [], ""); return; }
+        if (!f.nombre.value.trim() || cliAuto) { f.nombre.value = r.nombre; cliAuto = true; }
+        if (r.tipo_id) f.tipo_id.value = r.tipo_id;
+        const t = textoHacienda(r);
+        info.textContent = t.txt; info.className = "ayuda recep-busca " + (t.alerta ? "recep-busca--alerta" : "recep-busca--ok");
+        const antes = f.actividad.value || CLI?.actividad || "";
+        ponerActividades(f.actividad, $("#cliActLbl"), r.actividades, (r.actividades || []).some((a) => a.codigo === antes) ? antes : "");
+      } catch (err) { info.textContent = "No se pudo consultar a Hacienda: " + errTxt(err); }
+    }, 450);
+  });
+  $("#formCliente").nombre.addEventListener("input", () => { cliAuto = false; });
   async function abrirCliente(id) {
     CLI = id ? clientes.find((c) => c.id === id) : null;
     const f = $("#formCliente");
@@ -3779,6 +3807,8 @@
     f.tipo_precio.value = String(CLI?.tipo_precio || 1);
     f.descuento.value = Number(CLI?.descuento) > 0 ? CLI.descuento : "";
     f.activo.checked = CLI ? !!CLI.activo : true;
+    cliAuto = false; $("#cliBusca").textContent = ""; $("#cliBusca").className = "ayuda recep-busca";     // v44
+    ponerActividades(f.actividad, $("#cliActLbl"), [], CLI?.actividad || "");
     $("#cliTitulo").textContent = CLI ? CLI.nombre : "Nuevo cliente de crédito";
     $("#boxCliDatos").open = !CLI;
     $("#boxCliCuenta").hidden = !CLI;
@@ -3909,6 +3939,7 @@
       telefono: f.telefono.value.trim() || null, correo: f.correo.value.trim().toLowerCase() || null,
       limite: f.limite.value === "" ? null : Math.max(0, Number(f.limite.value)), plazo_dias: Math.round(Number(f.plazo_dias.value) || 30),
       activo: f.activo.checked, nota: f.nota.value.trim() || null,
+      ...(f.actividad.value || CLI?.actividad ? { actividad: f.actividad.value || null } : {}),     // v44
       ...(V24 ? { tipo_precio: Number(f.tipo_precio.value) === 2 ? 2 : 1, descuento: Math.min(50, Math.max(0, Number(f.descuento.value) || 0)) } : {})
     };
     msg.className = "msg msg--error";
@@ -4709,6 +4740,30 @@
     finally { btn.disabled = false; }
   });
 
+  // ---------- v44: lo que Hacienda tiene de una cédula (nombre, actividades, régimen, situación) ----------
+  const cacheHacienda = new Map();
+  async function consultarHacienda(id) {
+    if (cacheHacienda.has(id)) return cacheHacienda.get(id);
+    const r = await llamarFE({ accion: "contribuyente", identificacion: id });
+    if (r && r.ok !== false) cacheHacienda.set(id, r);
+    return r;
+  }
+  // llena la lista de actividades (la principal primero y escogida); "actual" es la que ya tenía guardada
+  function ponerActividades(sel, lbl, acts, actual) {
+    const vacio = sel.dataset.vacio || (sel.dataset.vacio = sel.options[0]?.textContent || "Sin actividad");
+    const lista = [...(acts || [])];
+    if (actual && !lista.some((a) => a.codigo === actual)) lista.push({ codigo: actual, descripcion: "la que tenía guardada" });
+    sel.innerHTML = `<option value="">${U.esc(vacio)}</option>` + lista.map((a) =>
+      `<option value="${U.esc(a.codigo)}">${U.esc(a.codigo)} · ${U.esc(a.descripcion)}${a.principal ? " (principal)" : ""}</option>`).join("");
+    sel.value = actual || (lista.find((a) => a.principal) || lista[0])?.codigo || "";
+    lbl.hidden = !lista.length;
+  }
+  function textoHacienda(r) {
+    const avisos = [r.moroso && "aparece MOROSO con Hacienda", r.omiso && "aparece OMISO (le faltan declaraciones)",
+      r.estado && !/^inscrito/i.test(r.estado) && `estado: ${r.estado}`].filter(Boolean);
+    return { txt: `Inscrito en Hacienda: ${r.nombre}${r.regimen ? " · " + r.regimen : ""}${avisos.length ? " · ⚠ " + avisos.join(" · ") : ""}`, alerta: avisos.length > 0 };
+  }
+
   // ---------- datos del cliente para la factura ----------
   const RE_ID = { fisica: /^[1-9][0-9]{8}$/, juridica: /^[0-9]{10}$/, dimex: /^[0-9]{11,12}$/, nite: /^[0-9]{10}$/ };
   let recepAuto = false;
@@ -4728,8 +4783,10 @@
     if (V.exo?.identificacion && U.soloDigitos(f.identificacion.value) !== V.exo.identificacion) {
       f.identificacion.value = V.exo.identificacion; f.nombre.value = ""; f.identificacion.dispatchEvent(new Event("input"));
     }
+    ponerActividades(f.actividad, $("#recepActLbl"), [], fac?.actividad || cli?.actividad || "");     // v44
     $("#dlgReceptor").showModal();
     (f.identificacion.value ? f.correo : f.identificacion).focus();
+    if (U.soloDigitos(f.identificacion.value).length >= 9) f.identificacion.dispatchEvent(new Event("input"));   // trae sus actividades
   }
   // tipo por la cantidad de dígitos y nombre desde el registro de Hacienda
   $("#formReceptor").identificacion.addEventListener("input", (e) => {
@@ -4744,14 +4801,20 @@
     abrirReceptor.t = setTimeout(async () => {
       info.textContent = "Buscando en Hacienda…";
       try {
-        const r = await llamarFE({ accion: "contribuyente", identificacion: id });
+        const r = await consultarHacienda(id);
         if (U.soloDigitos(f.identificacion.value) !== id) return;
         if (r.encontrado) {
           if (!f.nombre.value.trim() || recepAuto) { f.nombre.value = r.nombre; recepAuto = true; }
           if (r.tipo_id) f.tipo_id.value = r.tipo_id;
-          info.textContent = `Inscrito en Hacienda: ${r.nombre}`; info.className = "ayuda recep-busca recep-busca--ok";
-          if (!f.correo.value) f.correo.focus();
-        } else info.textContent = "No aparece inscrito en Hacienda. Escriba el nombre como sale en la cédula.";
+          const t = textoHacienda(r);
+          info.textContent = t.txt; info.className = "ayuda recep-busca " + (t.alerta ? "recep-busca--alerta" : "recep-busca--ok");
+          const antes = f.actividad.value || V.factura?.actividad || V.credCli?.actividad || "";
+          ponerActividades(f.actividad, $("#recepActLbl"), r.actividades, (r.actividades || []).some((a) => a.codigo === antes) ? antes : "");
+          if (!f.correo.value && document.activeElement === f.identificacion) f.correo.focus();
+        } else {
+          info.textContent = "No aparece inscrito en Hacienda. Escriba el nombre como sale en la cédula.";
+          ponerActividades(f.actividad, $("#recepActLbl"), [], "");
+        }
       } catch { info.textContent = ""; }
     }, 450);
   });
@@ -4759,7 +4822,8 @@
   $("#formReceptor").addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = e.currentTarget, msg = $("#recepMsg"), btn = $("#btnRecepEmitir");
-    const d = { tipo_id: f.tipo_id.value, identificacion: U.soloDigitos(f.identificacion.value), nombre: f.nombre.value.trim(), correo: f.correo.value.trim().toLowerCase() };
+    const d = { tipo_id: f.tipo_id.value, identificacion: U.soloDigitos(f.identificacion.value), nombre: f.nombre.value.trim(), correo: f.correo.value.trim().toLowerCase(),
+      actividad: f.actividad.value || null };     // v44
     if (!RE_ID[d.tipo_id].test(d.identificacion)) { msg.textContent = "Revise la cédula: física 9 dígitos, jurídica 10, DIMEX 11 o 12."; f.identificacion.focus(); return; }
     if (d.nombre.length < 2) { msg.textContent = "Escriba el nombre o la razón social."; f.nombre.focus(); return; }
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.correo)) { msg.textContent = "Revise el correo."; f.correo.focus(); return; }

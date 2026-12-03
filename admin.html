@@ -952,6 +952,9 @@
             <label>Número<input name="identificacion" inputmode="numeric" maxlength="12" autocomplete="off" /></label>
             <label>Correo<input name="correo" type="email" maxlength="120" /></label>
           </div>
+          <p class="ayuda recep-busca" id="cliBusca" aria-live="polite"></p>
+          <label id="cliActLbl" hidden>Actividad económica (sale en sus facturas)
+            <select name="actividad"><option value="">Sin actividad</option></select></label>
           <div class="tres">
             <label>Límite de crédito ₡<input name="limite" type="number" min="0" step="1000" placeholder="Vacío = sin límite" /></label>
             <label>Plazo (días)<input name="plazo_dias" type="number" min="1" max="365" step="1" /></label>
@@ -1720,6 +1723,8 @@
       </div>
       <p class="ayuda recep-busca" id="recepBusca" aria-live="polite"></p>
       <label>Nombre o razón social<input name="nombre" maxlength="100" autocomplete="off" /></label>
+      <label id="recepActLbl" hidden>Actividad económica del cliente
+        <select name="actividad"><option value="">Sin actividad (no la ocupa)</option></select></label>
       <label>Correo del cliente<input name="correo" type="email" maxlength="120" autocomplete="off" /></label>
       <p class="msg msg--error" id="recepMsg" role="alert"></p>
       <div class="dlg__btns">
