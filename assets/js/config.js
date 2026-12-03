@@ -11,7 +11,7 @@ window.APP_CONFIG = Object.freeze({
   NEGOCIO: "Almacén La Campiña",
   WHATSAPP: "50687365733",
   TELEFONO: "4711-8869",
-  TELEFONO2: "8799-4646",
+  TELEFONO2: "",
   DIRECCION: "150 m noreste del cruce de Perdiz, Barrio San Marcos, Cariari de Pococí, Limón",
   HORARIO: "Consulte el horario por WhatsApp",
   FACEBOOK: "https://www.facebook.com/p/Almacen-Campina-100092324825394/",

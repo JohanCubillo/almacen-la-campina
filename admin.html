@@ -529,10 +529,7 @@
         <form id="formAjustes" class="tarjeta ajustes">
           <fieldset>
             <legend>Contacto</legend>
-            <div class="dos">
-              <label>Teléfono principal<input name="telefono" maxlength="20" /></label>
-              <label>Otro teléfono<input name="telefono2" maxlength="20" /></label>
-            </div>
+            <label>Teléfono<input name="telefono" maxlength="20" /></label>
             <label>WhatsApp (con 506 adelante, solo números)<input name="whatsapp" inputmode="numeric" pattern="[0-9]{11,15}" maxlength="15" placeholder="50687365733" required /></label>
             <label>Dirección<input name="direccion" maxlength="200" /></label>
             <label>Página de Facebook<input name="facebook" type="url" pattern="https://.*" maxlength="300" /></label>
@@ -592,15 +589,58 @@
               </select></label>
             <p class="ayuda">Vale para todos los usuarios. Si se cierra con una venta a medias sin guardar, el panel espera a que la terminen. Más tiempo es más cómodo, pero si la compu queda sola otra persona puede usar la sesión abierta.</p>
           </fieldset>
+          <fieldset id="boxCodigos" hidden>
+            <legend>Código de cada persona y autorizaciones</legend>
+            <label class="check"><input type="checkbox" name="codigo_personal" /> Pedir el código de la persona al vender y al cobrar</label>
+            <p class="ayuda">Las compus entran con un usuario de puesto (por ejemplo ventas1, ventas2, caja). Antes de mandar una venta a caja, quien la hizo pone su código; en caja, quien cobra pone el suyo. Los dos nombres salen en la venta, en el recibo y en la factura electrónica. Las personas y sus códigos se agregan abajo, en <b>Personal</b>.</p>
+            <p class="ayuda"><b>Necesita el código de alguien que autoriza</b> (marcado “Autoriza” en Personal; el administrador no lo necesita):</p>
+            <label class="check"><input type="checkbox" name="autorizar" value="nc" /> Notas de crédito (anular una venta facturada o devolver productos)</label>
+            <label class="check"><input type="checkbox" name="autorizar" value="credito" /> Ventas a crédito</label>
+            <label class="check"><input type="checkbox" name="autorizar" value="estado_cuenta" /> Estados de cuenta (imprimir o enviar)</label>
+            <p class="ayuda">Cada autorización queda en la bitácora con el nombre de quien autorizó.</p>
+          </fieldset>
           <button class="btn btn--negro" type="submit">Guardar datos</button>
           <p class="msg" id="ajMsg" role="status"></p>
         </form>
 
+        <section id="boxPersonal" class="tarjeta ajustes" hidden>
+          <fieldset>
+            <legend>Personal</legend>
+            <p class="ayuda">Cada persona tiene su código de 4 a 6 números (no lo comparta). <b>Vende</b>: puede hacer ventas y mandarlas a caja. <b>Cobra</b>: puede cobrar en caja. <b>Autoriza</b>: su código sirve para lo que marcó arriba (por ejemplo, don Roberto o el encargado).</p>
+            <ul class="personal-lista" id="listaPersonal"></ul>
+            <details id="boxNuevaPersona">
+              <summary class="btn btn--linea">+ Agregar persona</summary>
+              <form id="formPersona" class="personal-form" novalidate>
+                <input type="hidden" name="id" />
+                <div class="dos">
+                  <label>Nombre (como sale en la factura)<input name="nombre" maxlength="40" required /></label>
+                  <label>Código (4 a 6 números)<input name="codigo" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="new-password" placeholder="Ej: 4821" /></label>
+                </div>
+                <div class="personal-flags">
+                  <label class="check"><input type="checkbox" name="vende" checked /> Vende</label>
+                  <label class="check"><input type="checkbox" name="cobra" /> Cobra</label>
+                  <label class="check"><input type="checkbox" name="autoriza" /> Autoriza</label>
+                  <label class="check"><input type="checkbox" name="activo" checked /> Activo</label>
+                </div>
+                <p class="ayuda" id="personaAyuda">Al cambiar a alguien, deje el código vacío para que siga con el mismo.</p>
+                <div class="personal-btns">
+                  <button class="btn btn--negro" type="submit" id="btnPersona">Agregar</button>
+                  <button class="btn btn--linea" type="button" id="btnPersonaCancelar">Cancelar</button>
+                </div>
+              </form>
+            </details>
+            <p class="msg" id="personalMsg" role="status"></p>
+          </fieldset>
+        </section>
+
         <form id="formCobro" class="tarjeta ajustes" novalidate hidden>
           <fieldset>
             <legend>Quién cobra</legend>
-            <label class="check"><input type="checkbox" name="solo_admin" /> Solo el administrador cobra</label>
-            <p class="ayuda">Encendido: los empleados (la caja) arman la venta y los datos de la factura y tocan <b>Enviar a cobrar</b>. La venta le aparece al administrador al momento en <b>Ventas › Para cobrar</b>, con un sonido. Solo el administrador registra pagos y abonos y marca “Ya lo vi en el banco”, y el tiquete o la factura electrónica sale solo cuando él cobra. Las ventas a crédito las sigue haciendo el empleado.</p>
+            <label class="check"><input type="radio" name="modo" value="todos" /> Todos los que tienen permiso de ventas</label>
+            <label class="check"><input type="radio" name="modo" value="caja" /> Solo caja (usuarios con permiso <b>Caja</b>) y el administrador</label>
+            <label class="check"><input type="radio" name="modo" value="admin" /> Solo el administrador</label>
+            <p class="ayuda">Con <b>Solo caja</b>: ventas1, ventas2… arman la venta (de contado o a crédito) y tocan <b>Enviar a caja</b>. A caja le aparece al momento en <b>Ventas › Para cobrar</b>, con un sonido. Caja puede cambiar el cliente o pasarla de contado a crédito (o al revés), cobra y emite el tiquete o la factura. El usuario de caja necesita los permisos <b>Ventas</b>, <b>Caja</b> y <b>Crédito</b>.</p>
+            <p class="ayuda">Con <b>Solo el administrador</b>: igual, pero cobra el administrador y las ventas a crédito las sigue haciendo el empleado.</p>
             <p class="ayuda">Sin internet el empleado sí puede cobrar (la venta no le puede llegar al administrador): esos pagos quedan marcados <b>Cobrado sin internet</b> con su nombre.</p>
           </fieldset>
           <p class="msg" id="cobroMsg" role="status"></p>
@@ -1831,6 +1871,19 @@
       <div class="pregunta__btns">
         <button type="submit" class="btn btn--negro" id="btnPinSi">Cobrar</button>
         <button type="button" class="btn btn--linea" id="btnPinNo">Cancelar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlgCodigo" class="dlg dlg--pregunta" aria-labelledby="codigoTit">
+    <form class="pregunta" id="formCodigo" novalidate>
+      <h2 id="codigoTit" class="pregunta__tit">Su código</h2>
+      <p class="pregunta__txt" id="codigoTxt">Escriba su código para seguir.</p>
+      <label class="pregunta__campo">Código<input id="codigoCampo" name="codigo" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" /></label>
+      <p class="msg msg--error" id="codigoMsg" role="alert"></p>
+      <div class="pregunta__btns">
+        <button type="submit" class="btn btn--negro" id="btnCodigoSi">Seguir</button>
+        <button type="button" class="btn btn--linea" id="btnCodigoNo">Cancelar</button>
       </div>
     </form>
   </dialog>

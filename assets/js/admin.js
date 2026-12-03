@@ -117,6 +117,9 @@
   let MI_UID = null;       // id del usuario conectado
   let V27 = false;         // interruptor "Solo el administrador cobra" (v27_cobra_admin.sql)
   let COBRO_ADMIN = false; // el interruptor está encendido
+  let V43 = false;         // personal con código, caja que cobra y autorizaciones (v43_personal_caja.sql)
+  let MODO_COBRO = "todos"; // v43: todos | admin | caja
+  let PERSONAL = null;     // v43: { sal, lista: [{ id, nombre, pin, vende, cobra, autoriza }] } para revisar el código sin internet
   let V28 = false;         // descuento máximo en la venta (v28_margen_precios.sql)
   let DESC_MAX = 15;       // % que se puede bajar un precio en la venta (con permiso de precios)
   let V29 = false;         // facturas por correo al cliente (v29_correos.sql)
@@ -133,8 +136,14 @@
   const esAdministradorReal = () => (ACCESO ? ACCESO.rol === "administrador" : !V16 || YO?.rol === "administrador");
   const puede = (p) => !ACCESO || ACCESO.rol === "administrador" || (ACCESO.permisos || []).includes(p);
   // v27 "Solo el administrador cobra": un empleado no cobra ni verifica con internet (sin internet sí cobra)
-  const soloAdminCobra = () => V27 && COBRO_ADMIN && !esAdministradorReal();
+  // v43: con "Solo caja cobra" también cobran los que tienen permiso de Caja
+  const modoCobro = () => (!V27 ? "todos" : V43 ? MODO_COBRO : COBRO_ADMIN ? "admin" : "todos");
+  const soloAdminCobra = () => modoCobro() !== "todos" && !esAdministradorReal() && !(modoCobro() === "caja" && puede("caja"));
+  const quienCobra = () => (modoCobro() === "caja" ? "caja" : "el administrador");
+  const dondeCobra = () => (modoCobro() === "caja" ? "Enviar a caja" : "Enviar a cobrar");
   const noCobraAqui = () => soloAdminCobra() && enLinea();
+  // venta nueva que se manda a cobrar (con "Solo caja" también las de crédito: caja decide y factura)
+  const vaACaja = () => !!V && !V.pedido && !V.copia && noCobraAqui() && (V.cond === "contado" || (modoCobro() === "caja" && V.cond === "credito"));
   const PERMISOS = [
     ["ventas", "Ventas y cobros"], ["anular", "Anular ventas"], ["caja", "Caja"], ["credito", "Crédito y abonos"],
     ["inventario", "Inventario (entradas)"], ["productos", "Productos y fotos"], ["precios", "Cambiar precios"],
@@ -463,6 +472,7 @@
       V4 = !!c.v4; V9 = !!c.v9;
       V10 = !!vs.V10; V12 = !!vs.V12; V13 = !!vs.V13; V14 = !!vs.V14; V18 = !!vs.V18; V19 = !!vs.V19;
       V27 = !!c.v27; COBRO_ADMIN = V27 && !!c.cobro_admin;
+      V43 = !!c.v43; MODO_COBRO = c.modo_cobro || (COBRO_ADMIN ? "admin" : "todos"); PERSONAL = c.personal || null;
       V28 = !!c.v28; DESC_MAX = Number(c.desc_max ?? 15);
       V31 = !!c.v31;
       V32 = !!c.v32; MI_PIN = c.pin || null;
@@ -488,7 +498,7 @@
         probar(db.from("devoluciones").select("id").limit(1)),
         probar(db.from("productos").select("precio2").limit(1)),
         probar(db.from("fe_documentos").select("entrada_id").limit(1)),
-        probar(db.from("config_cobro").select("solo_admin").eq("id", 1).maybeSingle()),
+        probar(db.from("config_cobro").select("*").eq("id", 1).maybeSingle()),
         probar(db.from("config_ventas").select("descuento_max").eq("id", 1).maybeSingle()),
         probar(db.from("fe_correos").select("id").limit(1)),
         esAdministradorReal() ? probar(db.from("respaldos_nube").select("id,fecha,ok,archivo,bytes,detalle").order("id", { ascending: false }).limit(20)) : { error: true },
@@ -505,8 +515,13 @@
       V11 = !r11.error; V12 = !r12.error; V13 = !r13.error;
       if (V13) cargarClientes();
       V14 = !r14.error; V15 = !r15.error; V16 = !r16.error; V18 = !r18.error; V19 = !r19.error; V21 = !r21.error; V22 = !r22.error; V23 = !r23.error; V24 = !r24.error; V25 = !r25.error;
-      if (r27.error && U.esErrorRed(r27.error)) { V27 = !!copia.leer().v27; COBRO_ADMIN = !!copia.leer().cobro_admin; }
-      else { V27 = !r27.error; COBRO_ADMIN = V27 && !!r27.data?.solo_admin; copia.poner("v27", V27); copia.poner("cobro_admin", COBRO_ADMIN); }
+      if (r27.error && U.esErrorRed(r27.error)) { V27 = !!copia.leer().v27; COBRO_ADMIN = !!copia.leer().cobro_admin; V43 = !!copia.leer().v43; MODO_COBRO = copia.leer().modo_cobro || "todos"; PERSONAL = copia.leer().personal || null; }
+      else {
+        V27 = !r27.error; COBRO_ADMIN = V27 && !!r27.data?.solo_admin; copia.poner("v27", V27); copia.poner("cobro_admin", COBRO_ADMIN);
+        V43 = V27 && !!r27.data && "modo" in r27.data; MODO_COBRO = V43 ? r27.data.modo : COBRO_ADMIN ? "admin" : "todos";
+        copia.poner("v43", V43); copia.poner("modo_cobro", MODO_COBRO);
+        if (V43) cargarPersonalLocal();
+      }
       V29 = !r29.error;
       V39 = !r39.error;
       V30 = !r30.error;
@@ -1309,7 +1324,13 @@
     if (error) return toast(errTxt(error), true);
     const f = $("#formAjustes");
     ajustesCache = Object.fromEntries(data.map((r) => [r.clave, r.valor || ""]));
-    data.forEach((r) => { if (f.elements[r.clave] && !["horario_semana", "envio_activo", "interes_mora_activo"].includes(r.clave)) f.elements[r.clave].value = r.valor || ""; });
+    data.forEach((r) => { if (f.elements[r.clave] && !["horario_semana", "envio_activo", "interes_mora_activo", "codigo_personal", "autorizar"].includes(r.clave)) f.elements[r.clave].value = r.valor || ""; });
+    $("#boxCodigos").hidden = !("codigo_personal" in ajustesCache) || !esAdministradorReal();   // v43
+    $("#boxPersonal").hidden = $("#boxCodigos").hidden;
+    f.codigo_personal.checked = ajustesCache.codigo_personal === "si";
+    const aut = String(ajustesCache.autorizar || "").split(",");
+    $$("#formAjustes [name=autorizar]").forEach((c) => (c.checked = aut.includes(c.value)));
+    if (!$("#boxPersonal").hidden && enLinea()) cargarPersonalAdmin();
     $("#boxInteres").hidden = !("interes_mora_activo" in ajustesCache);      // v41
     $("#boxSesion").hidden = !("sesion_minutos" in ajustesCache);            // v42
     vigilarInactividad.reiniciar?.();
@@ -1341,11 +1362,15 @@
       if (!de || !a || de >= a) { msg.textContent = `Revise el horario del ${U.DIAS[d].toLowerCase()}: la hora de cierre debe ser después de la de apertura.`; msg.className = "msg msg--error"; return; }
       horario[d] = [de, a];
     }
-    const filas = ["telefono", "telefono2", "whatsapp", "direccion", "facebook", "horario", "aviso", "sinpe_numero", "sinpe_titular"]
+    const filas = ["telefono", "whatsapp", "direccion", "facebook", "horario", "aviso", "sinpe_numero", "sinpe_titular"]
       .map((k) => ({ clave: k, valor: String(f.elements[k].value).trim() }));
     filas.push({ clave: "horario_semana", valor: Object.values(horario).some(Boolean) ? JSON.stringify(horario) : "" });
     if ("condiciones_credito" in ajustesCache) filas.push({ clave: "condiciones_credito", valor: String(f.condiciones_credito.value).trim() });
     if ("sesion_minutos" in ajustesCache) filas.push({ clave: "sesion_minutos", valor: String(f.sesion_minutos.value) });   // v42
+    if ("codigo_personal" in ajustesCache) {                                  // v43
+      filas.push({ clave: "codigo_personal", valor: f.codigo_personal.checked ? "si" : "no" },
+        { clave: "autorizar", valor: $$("#formAjustes [name=autorizar]").filter((c) => c.checked).map((c) => c.value).join(",") });
+    }
     if ("interes_mora_activo" in ajustesCache) {                             // v41
       const pct = String(f.interes_mora_pct.value).trim(), gr = String(f.interes_mora_gracia.value || "0").trim();
       if (f.interes_mora_activo.checked && !(Number(pct) > 0)) { msg.textContent = "Para calcular el interés ponga el porcentaje mensual."; msg.className = "msg msg--error"; return; }
@@ -1616,6 +1641,150 @@
     });
   }
 
+  // =========================================================
+  //  v43: el código de cada persona (quién vende, quién cobra, quién autoriza)
+  // =========================================================
+  // (si todavía no hay nadie en Personal no se pide: así no se traba la venta)
+  const pideCodigos = () => V43 && ajustesCache.codigo_personal === "si" && (!PERSONAL || (PERSONAL.lista || []).length > 0);
+  const pideAutorizar = (que) => V43 && !esAdministradorReal() && String(ajustesCache.autorizar || "").split(",").includes(que);
+  const QUE_AUT = { nc: "la nota de crédito", credito: "la venta a crédito", estado_cuenta: "el estado de cuenta" };
+  async function cargarPersonalLocal() {
+    if (!V43 || !enLinea()) return;
+    try {
+      const { data, error } = await conTiempo(db.rpc("personal_local"), 10000);
+      if (!error && data) { PERSONAL = data; copia.poner("personal", data); }
+    } catch { /* se queda con la copia */ }
+  }
+  // revisa el código: con internet en la base (5 malos = 5 minutos); sin internet con la copia de esta compu
+  async function revisarCodigo(codigo, para, que, detalle) {
+    if (enLinea()) {
+      try {
+        const { data, error } = para === "autoriza"
+          ? await conTiempo(db.rpc("autorizar", { p_codigo: codigo, p_que: que, p_detalle: detalle || null }), 10000)
+          : await conTiempo(db.rpc("personal_quien", { p_codigo: codigo, p_para: para }), 10000);
+        if (!error) {
+          if (data?.ok) return { id: data.id, nombre: data.nombre, vende: data.vende, cobra: data.cobra, autoriza: data.autoriza };
+          if (data?.error) return data.error;
+          return data?.bloqueado_hasta ? `Demasiados intentos. Espere hasta las ${fechaCR(data.bloqueado_hasta, { timeStyle: "short" })}.`
+            : `Código incorrecto. ${data?.quedan === 1 ? "Queda 1 intento" : `Quedan ${data?.quedan} intentos`}.`;
+        }
+        if (!U.esErrorRed(error)) return errTxt(error);
+      } catch { /* sin señal: se revisa aquí */ }
+    }
+    const lf = leerLS("lc_cod_fallos", { n: 0, hasta: 0 });
+    if (lf.hasta > Date.now()) return `Demasiados intentos. Espere ${Math.ceil((lf.hasta - Date.now()) / 60000)} min.`;
+    if (!PERSONAL?.sal || !Array.isArray(PERSONAL.lista)) return "Sin internet no se pueden revisar los códigos en esta compu (entre una vez con internet).";
+    const h = await hashPin(codigo, PERSONAL.sal), r = PERSONAL.lista.find((x) => x.pin === h);
+    if (r) {
+      ponerLS("lc_cod_fallos", { n: 0, hasta: 0 });
+      if (!r[para]) return `${r.nombre} ${para === "vende" ? "no está habilitado para vender" : para === "cobra" ? "no está habilitado para cobrar" : "no puede autorizar esto"}.`;
+      return { id: r.id, nombre: r.nombre, vende: r.vende, cobra: r.cobra, autoriza: r.autoriza };
+    }
+    const n = lf.n + 1;
+    if (n >= 5) { ponerLS("lc_cod_fallos", { n: 0, hasta: Date.now() + 5 * 60000 }); return "Demasiados intentos. Espere 5 minutos."; }
+    ponerLS("lc_cod_fallos", { n, hasta: 0 });
+    return `Código incorrecto. ${5 - n === 1 ? "Queda 1 intento" : `Quedan ${5 - n} intentos`}.`;
+  }
+  // para: vende | cobra | autoriza → la persona { id, nombre, … } o null si cancela
+  function pedirCodigo(para, { titulo, texto, boton, que, detalle } = {}) {
+    return new Promise((res) => {
+      const dl = $("#dlgCodigo"), f = $("#formCodigo"), msg = $("#codigoMsg"), btn = $("#btnCodigoSi");
+      f.reset(); msg.textContent = "";
+      $("#codigoTit").textContent = titulo || (para === "autoriza" ? "Necesita autorización" : "Su código");
+      $("#codigoTxt").textContent = texto || (para === "vende" ? "Quien hizo la venta escribe su código."
+        : para === "cobra" ? "Quien cobra escribe su código." : `Para ${QUE_AUT[que] || "seguir"}, alguien que autoriza escribe su código.`);
+      btn.textContent = boton || "Seguir";
+      let listo = false;
+      const fin = (v) => { if (listo) return; listo = true; dl.close(); res(v); };
+      f.onsubmit = async (e) => {
+        e.preventDefault();
+        const c = f.codigo.value.trim();
+        if (!/^[0-9]{4,6}$/.test(c)) { msg.textContent = "El código son de 4 a 6 números."; f.codigo.focus(); return; }
+        btn.disabled = true; msg.textContent = "";
+        try {
+          const r = await revisarCodigo(c, para, que, detalle);
+          if (typeof r === "object") return fin(r);
+          msg.textContent = r; f.codigo.value = ""; f.codigo.focus();
+        } finally { btn.disabled = false; }
+      };
+      $("#btnCodigoNo").onclick = () => fin(null);
+      dl.oncancel = (e) => { e.preventDefault(); fin(null); };
+      dl.showModal();
+      f.codigo.focus();
+    });
+  }
+  // true si puede seguir (no hace falta, o alguien que autoriza puso su código)
+  async function autorizado(que, detalle) {
+    if (!pideAutorizar(que)) return true;
+    if (PERSONAL && !(PERSONAL.lista || []).some((x) => x.autoriza)) { toast(`Para ${QUE_AUT[que]} hace falta la autorización de alguien, pero nadie en Personal tiene marcado “Autoriza”. Pídale al administrador.`, true); return false; }
+    const r = await pedirCodigo("autoriza", { que, detalle });
+    if (r) toast(`Autorizó ${r.nombre}.`);
+    return !!r;
+  }
+  // anota quién vendió / cobró en la venta; sin internet queda en la lista de pendientes
+  async function anotarAtendio(ref, rol, persona) {
+    if (!V43 || !ref) return;
+    const datos = { rol, personal: persona?.id ?? null, nombre: persona?.nombre ?? null };
+    const desc = `${rol === "cobra" ? "Cajero" : "Vendedor"}${persona ? ": " + persona.nombre : ""}${rol === "caja" ? " · enviada a caja" : ""}`;
+    if (ref.id && enLinea()) {
+      try {
+        const { error } = await conTiempo(db.rpc("marcar_atendio", { p_pedido: Number(ref.id), p_rol: rol, p_personal: datos.personal }), 12000);
+        if (!error) return;
+        if (!U.esErrorRed(error)) { toast(`No se anotó ${rol === "cobra" ? "quién cobró" : "quién vendió"}: ${errTxt(error)}`, true); return; }
+      } catch { /* sin señal: queda pendiente */ }
+    }
+    acciones.agregar("atendio", datos, { venta: ref, desc });
+    pintarBandaRed();
+  }
+
+  // ---------- Personal (Datos del negocio, solo el administrador) ----------
+  let personalAdm = [];
+  async function cargarPersonalAdmin() {
+    const { data, error } = await db.rpc("personal_lista");
+    const ul = $("#listaPersonal");
+    if (error) { ul.innerHTML = `<li>${U.esc(errTxt(error))}</li>`; return; }
+    personalAdm = data || [];
+    ul.innerHTML = personalAdm.map((p) => `<li class="${p.activo ? "" : "inactivo"}">
+        <div><b>${U.esc(p.nombre)}</b><div class="etqs">${p.vende ? '<span class="etq">Vende</span>' : ""}${p.cobra ? '<span class="etq">Cobra</span>' : ""}${p.autoriza ? '<span class="etq">Autoriza</span>' : ""}${p.activo ? "" : '<span class="etq">Inactivo</span>'}</div></div>
+        <button type="button" class="enlace" data-persona="${p.id}">Cambiar</button></li>`).join("")
+      || `<li class="vacio-adm">Todavía no hay personas. Agregue a cada vendedor y cajero con su código.</li>`;
+  }
+  function limpiarPersona() {
+    const f = $("#formPersona");
+    f.reset(); f.id.value = "";
+    $("#btnPersona").textContent = "Agregar";
+    $("#personaAyuda").hidden = true;
+  }
+  $("#listaPersonal").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-persona]"); if (!b) return;
+    const p = personalAdm.find((x) => x.id === Number(b.dataset.persona)); if (!p) return;
+    const f = $("#formPersona");
+    f.id.value = p.id; f.nombre.value = p.nombre; f.codigo.value = "";
+    f.vende.checked = p.vende; f.cobra.checked = p.cobra; f.autoriza.checked = p.autoriza; f.activo.checked = p.activo;
+    $("#btnPersona").textContent = "Guardar cambios";
+    $("#personaAyuda").hidden = false;
+    $("#boxNuevaPersona").open = true;
+    f.nombre.focus();
+  });
+  $("#btnPersonaCancelar").addEventListener("click", () => { limpiarPersona(); $("#boxNuevaPersona").open = false; });
+  $("#formPersona").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = e.currentTarget, msg = $("#personalMsg"), id = Number(f.id.value) || null, cod = f.codigo.value.trim();
+    msg.className = "msg msg--error";
+    if (f.nombre.value.trim().length < 2) { msg.textContent = "Escriba el nombre."; return; }
+    if ((!id || cod) && !/^[0-9]{4,6}$/.test(cod)) { msg.textContent = "El código son de 4 a 6 números."; f.codigo.focus(); return; }
+    $("#btnPersona").disabled = true;
+    const { error } = await db.rpc("personal_guardar", { p_id: id, p_nombre: f.nombre.value.trim(), p_codigo: cod || null,
+      p_vende: f.vende.checked, p_cobra: f.cobra.checked, p_autoriza: f.autoriza.checked, p_activo: f.activo.checked });
+    $("#btnPersona").disabled = false;
+    if (error) { msg.textContent = errTxt(error); return; }
+    msg.className = "msg";
+    msg.textContent = id ? `Listo: ${f.nombre.value.trim()} quedó guardado${cod ? " con su código nuevo" : ""}.` : `Listo: ${f.nombre.value.trim()} ya puede usar su código. Déselo en persona.`;
+    limpiarPersona(); $("#boxNuevaPersona").open = false;
+    await cargarPersonalAdmin();
+    cargarPersonalLocal();
+  });
+
   function claveNueva() {
     const pal = ["cemento", "martillo", "tornillo", "lamina", "pintura", "varilla", "block", "clavo", "tubo", "cable"];
     const n = crypto.getRandomValues(new Uint32Array(2));
@@ -1646,18 +1815,19 @@
   // ---------- bitácora (v16) ----------
   const COLS_BIT = "id,user_id,quien,tabla,accion,registro,etiqueta,cambios,origen,motivo,creado";
   const GRUPOS_BIT = {
-    ventas: ["pedidos", "pedido_items", "pagos", "comprobantes_cliente", "facturas"],
+    ventas: ["pedidos", "pedido_items", "pagos", "comprobantes_cliente", "facturas", "fe_documentos", "autorizaciones"],
     productos: ["productos", "categorias"],
     credito: ["clientes", "abonos"],
     caja: ["caja_turnos", "caja_movimientos", "entradas", "ajustes_inventario", "proveedores", "pagos_proveedor", "fe_recibidos"],
-    ajustes: ["ajustes", "admins", "avisos", "fe_emisor", "consultas"]
+    ajustes: ["ajustes", "admins", "avisos", "fe_emisor", "consultas", "personal", "config_cobro"]
   };
   const QUE_BIT = {
     productos: "el producto", categorias: "la categoría", ajustes: "un dato del negocio", admins: "el usuario",
     pedidos: "la venta", proformas: "una proforma", config_ventas: "los límites de precio", pedido_items: "un producto de la venta", pagos: "un pago de la venta", comprobantes_cliente: "un comprobante de pago",
     facturas: "los datos de factura", avisos: "los avisos de Telegram", consultas: "una pregunta", fe_emisor: "los datos de facturación electrónica",
     clientes: "el cliente", abonos: "un abono de", entradas: "una entrada de mercadería", caja_turnos: "la caja", caja_movimientos: "un movimiento de caja",
-    ajustes_inventario: "una salida o conteo de inventario", proveedores: "el proveedor", pagos_proveedor: "un pago a proveedor", fe_recibidos: "una factura de proveedor"
+    ajustes_inventario: "una salida o conteo de inventario", proveedores: "el proveedor", pagos_proveedor: "un pago a proveedor", fe_recibidos: "una factura de proveedor",
+    fe_documentos: "un comprobante electrónico", personal: "a la persona", config_cobro: "quién cobra", autorizaciones: "una autorización"
   };
   const CAMPO_BIT = {
     precio: "Precio", precio_oferta: "Precio de oferta", oferta_hasta: "Oferta hasta", nombre: "Nombre", descripcion: "Descripción",
@@ -1668,10 +1838,12 @@
     referencia: "Referencia", cantidad: "Cantidad", precio_unit: "Precio unitario", subtotal: "Subtotal", limite: "Límite de crédito",
     plazo_dias: "Plazo (días)", rol: "Rol", valor: "Valor", envio: "Envío", costo_envio: "Envío", nota: "Nota", credito: "A crédito",
     vence: "Vence", entrega: "Entrega", direccion: "Dirección", identificacion: "Identificación", correo: "Correo",
-    telegram_token: "Token de Telegram", telegram_chat: "Chat de Telegram", motivo: "Motivo", proveedor: "Proveedor", documento: "Documento"
+    telegram_token: "Token de Telegram", telegram_chat: "Chat de Telegram", motivo: "Motivo", proveedor: "Proveedor", documento: "Documento",
+    vendedor: "Vendedor", cajero: "Cajero", en_caja: "En caja", vende: "Vende", cobra: "Cobra", autoriza: "Autoriza", pin: "Código",
+    modo: "Quién cobra", solo_admin: "Solo el administrador cobra", tipo: "Tipo", ambiente: "Ambiente", situacion: "Situación"
   };
   const DINERO_BIT = /^(precio|precio_oferta|precio_unit|monto|total|costo|costo_envio|envio|limite|saldo|fondo|subtotal|contado|esperado|diferencia|total_costo|costo_unit)$/;
-  const OCULTOS_BIT = new Set(["id", "created_by", "hecho_por", "verificado_por", "abierta_por", "cerrada_por", "user_id", "pedido_id", "cliente_id", "producto_id", "updated_at"]);
+  const OCULTOS_BIT = new Set(["vendedor_id", "cajero_id", "cambiado_por", "cambiado_at", "id", "created_by", "hecho_por", "verificado_por", "abierta_por", "cerrada_por", "user_id", "pedido_id", "cliente_id", "producto_id", "updated_at"]);
   const campoBit = (k) => CAMPO_BIT[k] || (k.charAt(0).toUpperCase() + k.slice(1).replace(/_/g, " "));
   function valorBit(k, v) {
     if (v === null || v === undefined || v === "") return "(vacío)";
@@ -1699,6 +1871,17 @@
     if (a.tabla === "pagos" && a.accion === "INSERT") return `${quien} registró un pago de ${valorBit("monto", c.monto)} en la venta${et}`;
     if (a.tabla === "abonos" && a.accion === "INSERT") return `${quien} registró un abono de ${valorBit("monto", c.monto)}${a.etiqueta ? ` de «${U.esc(a.etiqueta)}»` : ""}`;
     if (a.tabla === "caja_turnos" && a.accion === "INSERT") return `${quien} abrió la caja`;
+    // v43: comprobantes electrónicos, autorizaciones y quién atendió
+    if (a.tabla === "fe_documentos" && a.accion === "INSERT") return `${quien} emitió${a.origen === "reemplazo de un rechazado" ? " (reemplazo)" : ""}${et}`;
+    if (a.tabla === "fe_documentos" && c.estado) {
+      const e = Array.isArray(c.estado) ? c.estado[1] : c.estado;
+      const v = { aceptado: "aceptó", rechazado: '<b class="bit-alerta">rechazó</b>', enviado: "recibió", procesando: "está revisando", error: "no recibió" }[e] || `dejó en “${U.esc(e)}”`;
+      return `Hacienda ${v}${et}`;
+    }
+    if (a.tabla === "fe_documentos" && c.anulado) return `Quedó anulado${et} (nota de crédito aceptada)`;
+    if (a.tabla === "autorizaciones") return `<b>${U.esc(c.autorizo || "Alguien")}</b> autorizó ${U.esc(QUE_AUT[c.que] || c.que || "")} en la sesión de ${quien}${et}`;
+    if (a.tabla === "pedidos" && a.origen === "enviada a caja") return `${quien} mandó a caja la venta${et}`;
+    if (a.tabla === "pedidos" && a.origen === "atendida en caja") return `${quien} atendió en caja la venta${et}`;
     const verbo = { INSERT: "agregó", UPDATE: "cambió", DELETE: "borró" }[a.accion] || U.esc(a.accion);
     return `${quien} ${verbo} ${QUE_BIT[a.tabla] || U.esc(a.tabla)}${et}`;
   }
@@ -1872,7 +2055,7 @@
   async function cargarVentas() {
     revisarRechazados();
     let qv = db.from("pedidos")
-      .select("id,codigo,origen,revisado,cliente_nombre,cliente_telefono,estado,estado_pago,total,pagado_registrado,pagado_verificado,created_at,created_by,pagos(metodo,monto,anulado,nota)" + (V13 ? ",credito,vence" : "") + (V18 ? ",apartado,apartado_vence" : ""));
+      .select("id,codigo,origen,revisado,cliente_nombre,cliente_telefono,estado,estado_pago,total,pagado_registrado,pagado_verificado,created_at,created_by,pagos(metodo,monto,anulado,nota)" + (V13 ? ",credito,vence" : "") + (V18 ? ",apartado,apartado_vence" : "") + (V43 ? ",vendedor,cajero,en_caja" : ""));
     if (V18) qv = qv.eq("saldo_inicial", false);       // lo que se debía en Moriah está en Crédito, no es venta
     const { data, error, deCopia } = await consulta("ventas", qv.order("created_at", { ascending: false }).limit(500));
     if (error) { pintarVentas(); return toast(errTxt(error), true); }
@@ -1901,9 +2084,10 @@
 
   // ---------- v27: ventas que el administrador tiene que cobrar ----------
   // de contado (o apartado sin ningún abono), hechas en el panel, abiertas y con saldo
-  const paraCobrar = (v) => v.origen !== "web" && v.estado === "abierta" && !v.credito && Number(v.total) > 0
-    && ["sin_pago", "parcial"].includes(v.estado_pago) && (!v.apartado || Number(v.pagado_registrado) <= 0);
-  const cobraAqui = () => V27 && COBRO_ADMIN && esAdministradorReal();
+  const paraCobrar = (v) => (v.origen !== "web" && v.estado === "abierta" && !v.credito && Number(v.total) > 0
+    && ["sin_pago", "parcial"].includes(v.estado_pago) && (!v.apartado || Number(v.pagado_registrado) <= 0))
+    || (V43 && !!v.en_caja && v.estado === "abierta" && v.origen !== "web");     // v43: la mandaron a caja (también a crédito)
+  const cobraAqui = () => modoCobro() !== "todos" && !soloAdminCobra();
   let vistosCobrar = null;
   function avisarParaCobrar() {
     const activo = cobraAqui();
@@ -1963,31 +2147,41 @@
         .subscribe();
     } catch { canalCobro = null; }
   }
-  // el interruptor (Datos del negocio): lo cambia el administrador; los demás lo leen cada minuto
+  // quién cobra (Datos del negocio): lo cambia el administrador; los demás lo leen cada minuto
+  const TXT_MODO = {
+    todos: "Todos los que tienen permiso de ventas cobran.",
+    admin: "Solo los administradores cobran. Las ventas les llegan a Ventas › Para cobrar.",
+    caja: "Solo cobran los usuarios con permiso de Caja (y los administradores). Ventas manda cada venta con “Enviar a caja” y le aparece a caja en Ventas › Para cobrar."
+  };
   function pintarCobroConf() {
     const f = $("#formCobro");
     f.hidden = !V27 || !esAdministradorReal();
-    f.solo_admin.checked = COBRO_ADMIN;
+    $$("#formCobro [name=modo]").forEach((r) => { r.checked = r.value === modoCobro(); if (r.value === "caja") r.closest("label").hidden = !V43; });
   }
   async function releerCobroConf() {
     if (!V27 || !enLinea()) return;
-    let r; try { r = await db.from("config_cobro").select("solo_admin").eq("id", 1).maybeSingle(); } catch { return; }
+    if (V43) cargarPersonalLocal();
+    let r; try { r = await db.from("config_cobro").select("*").eq("id", 1).maybeSingle(); } catch { return; }
     if (r.error || !r.data) return;
-    const antes = COBRO_ADMIN;
+    const antes = modoCobro(), noAntes = soloAdminCobra();
     COBRO_ADMIN = !!r.data.solo_admin; copia.poner("cobro_admin", COBRO_ADMIN);
-    if (antes !== COBRO_ADMIN) {
+    if (V43 && r.data.modo) { MODO_COBRO = r.data.modo; copia.poner("modo_cobro", MODO_COBRO); }
+    if (antes !== modoCobro()) {
       pintarCobroConf(); vigilarCobros(); avisarParaCobrar();
-      if (!esAdministradorReal()) toast(COBRO_ADMIN ? "El administrador encendió “Solo el administrador cobra”: las ventas se mandan a cobrar." : "Ya puede cobrar otra vez: el administrador apagó “Solo el administrador cobra”.");
+      if (!esAdministradorReal() && noAntes !== soloAdminCobra()) toast(soloAdminCobra() ? `El administrador cambió quién cobra: ahora cobra ${quienCobra()}. Las ventas se mandan con “${dondeCobra()}”.` : "Ya puede cobrar en esta compu: el administrador cambió quién cobra.");
       if ($("#dlgVenta").open && V) pintarVenta();
     }
   }
-  $("#formCobro").solo_admin.addEventListener("change", async (e) => {
-    const quiere = e.target.checked, msg = $("#cobroMsg");
+  $("#formCobro").addEventListener("change", async (e) => {
+    if (e.target.name !== "modo") return;
+    const quiere = e.target.value, msg = $("#cobroMsg");
     msg.className = "msg"; msg.textContent = "Guardando…";
-    const { data, error } = await db.rpc("poner_solo_admin_cobra", { p_activo: quiere });
-    if (error) { e.target.checked = !quiere; msg.className = "msg msg--error"; msg.textContent = errTxt(error); return; }
-    COBRO_ADMIN = !!data; copia.poner("cobro_admin", COBRO_ADMIN);
-    msg.textContent = COBRO_ADMIN ? "Encendido: solo los administradores cobran. Las ventas de la caja le llegan a Ventas › Para cobrar." : "Apagado: todos los que tienen permiso de ventas pueden cobrar.";
+    const { data, error } = V43 ? await db.rpc("poner_modo_cobro", { p_modo: quiere })
+      : await db.rpc("poner_solo_admin_cobra", { p_activo: quiere !== "todos" }).then((x) => ({ ...x, data: x.data ? "admin" : "todos" }));
+    if (error) { pintarCobroConf(); msg.className = "msg msg--error"; msg.textContent = errTxt(error); return; }
+    MODO_COBRO = data; COBRO_ADMIN = data !== "todos"; copia.poner("cobro_admin", COBRO_ADMIN); copia.poner("modo_cobro", MODO_COBRO);
+    pintarCobroConf();
+    msg.textContent = "Listo. " + TXT_MODO[data];
     if (COBRO_ADMIN && "Notification" in window && Notification.permission === "default") { try { Notification.requestPermission(); } catch { /* sin avisos */ } }
     if (COBRO_ADMIN) sonarCobro();          // de una vez queda permitido el sonido en esta compu
     vigilarCobros(); avisarParaCobrar();
@@ -2007,6 +2201,10 @@
       if (a.tipo === "verificar") x.pagado_verificado = Number(x.pagado_verificado) + Number(a.datos.monto || 0);
       if (a.tipo === "entregar" && x.estado === "abierta") { x.estado = "entregada"; x.entregada_at = a.cuando; }
       if (a.tipo === "anular") { x.estado = "anulada"; x.motivo_anulacion = a.datos.motivo; }
+      if (a.tipo === "atendio") {                                   // v43
+        if (a.datos.rol === "cobra") { x.cajero = a.datos.nombre || x.cajero; x.en_caja = false; }
+        else x.vendedor = a.datos.nombre || x.vendedor;
+      }
     }
     x.estado_pago = estadoPagoDe(Number(x.total), Number(x.pagado_registrado), Number(x.pagado_verificado));
     return x;
@@ -2122,7 +2320,7 @@
         <span class="codigo">${U.esc(v.codigo)}</span>
         <div class="fila__txt">
           <b>${U.esc(v.cliente_nombre)}</b>
-          <small>${fechaCR(v.created_at)}${v.cliente_telefono ? " · " + U.esc(v.cliente_telefono) : ""}</small>
+          <small>${fechaCR(v.created_at)}${v.cliente_telefono ? " · " + U.esc(v.cliente_telefono) : ""}${v.vendedor ? " · vendió " + U.esc(v.vendedor) : ""}${v.cajero ? " · cobró " + U.esc(v.cajero) : ""}</small>
           <span class="etiquetas">
             ${v.origen === "web" ? `<span class="etq etq--web">${GLOBO}Pedido de la página</span>` : ""}
             ${!v.revisado && v.estado !== "anulada" ? '<span class="etq etq--rec">Nuevo</span>' : ""}
@@ -2140,7 +2338,7 @@
         <div class="fila__monto"><b>${fmt(v.total)}</b>${comoPago(v)}${v.estado !== "anulada" && saldo > 0 ? `<small>Falta ${fmt(saldo)}</small>` : ""}</div>
         <div class="fila__acc"><button type="button" class="btn btn--sm btn--linea" data-ver-venta="${v.id}">Abrir</button></div>
       </li>`;
-    }).join("") || (locales.length ? "" : `<li class="vacio-adm">${filtroVenta === "nuevos" ? "No hay pedidos nuevos. Los pedidos que hagan los clientes en la página aparecen aquí." : filtroVenta === "todas" ? "Todavía no hay ventas." : filtroVenta === "apartados" ? "No hay apartados pendientes. Para apartar, abra una venta y escoja <b>Apartado</b>." : filtroVenta === "para_cobrar" ? "No hay nada para cobrar. Cuando la caja mande una venta, aparece aquí con un sonido." : "No hay ventas en este grupo."}</li>`));
+    }).join("") || (locales.length ? "" : `<li class="vacio-adm">${filtroVenta === "nuevos" ? "No hay pedidos nuevos. Los pedidos que hagan los clientes en la página aparecen aquí." : filtroVenta === "todas" ? "Todavía no hay ventas." : filtroVenta === "apartados" ? "No hay apartados pendientes. Para apartar, abra una venta y escoja <b>Apartado</b>." : filtroVenta === "para_cobrar" ? "No hay nada para cobrar. Cuando manden una venta a cobrar, aparece aquí con un sonido." : "No hay ventas en este grupo."}</li>`));
   }
 
   $("#filtroVentas").addEventListener("click", (e) => {
@@ -2328,6 +2526,7 @@
       ? { ...viejo, error: null, venta: { ...resto, ...d, items, ...condLocal() } }
       : { id: V.uuid || crypto.randomUUID(), temp: numTemporal(), venta: { ...d, fecha: new Date().toISOString(), items, pagos: [], ...condLocal() } };
     if (!cola.guardar(rec)) { $("#ventaMsg").textContent = "No hay espacio en esta compu para guardar la venta."; return false; }
+    if (!viejo && V.vendedor) anotarAtendio({ uuid: rec.id, temp: rec.temp }, "vende", V.vendedor);     // v43
     toast(enLinea() ? "Venta guardada en esta compu. Se enviará en un momento." : "Sin internet: venta guardada en esta compu. Se enviará sola cuando vuelva la conexión.");
     abrirLocal(rec.id);
     pintarVentas();
@@ -2455,6 +2654,11 @@
     },
     async caja_mover(a) {
       const { error } = await db.rpc("mover_caja", { p_tipo: a.datos.tipo, p_monto: a.datos.monto, p_motivo: a.datos.motivo, p_cuando: a.cuando, p_id: a.id });
+      return error ? { error } : {};
+    },
+    // v43: quién vendió / quién cobró
+    async atendio(a, id) {
+      const { error } = await db.rpc("marcar_atendio", { p_pedido: id, p_rol: a.datos.rol, p_personal: a.datos.personal ?? null });
       return error ? { error } : {};
     },
     async caja_cerrar(a) {
@@ -2596,7 +2800,9 @@
       + (pend.includes("pago") || pend.includes("verificar") ? ' <span class="etq etq--por_verificar">Pagos por enviar</span>' : "");
     const etqVenta = (x) => (x.estado === "anulada" ? `<span class="etq">Anulada</span> ${U.esc(x.motivo_anulacion || "")}`
       : `<span class="etq etq--${x.estado_pago}">${ETQ_PAGO[x.estado_pago]}</span>${x.estado === "entregada" ? ` <span class="etq etq--ok">Entregada ${fechaCR(x.entregada_at, { dateStyle: "short" })}</span>` : ""}`
-        + (x.saldo_inicial ? ' <span class="etq">Saldo anterior de Moriah</span>' : esApartado(x) ? ' <span class="etq">Apartado</span>' : x.credito && x.local ? ' <span class="etq">A crédito</span>' : ""));
+        + (x.saldo_inicial ? ' <span class="etq">Saldo anterior de Moriah</span>' : esApartado(x) ? ' <span class="etq">Apartado</span>' : x.credito && x.local ? ' <span class="etq">A crédito</span>' : "")
+        + (x.en_caja && x.estado === "abierta" ? ' <span class="etq etq--por_verificar">En caja</span>' : "")          // v43
+        + (x.vendedor ? ` <span class="etq">Vendió: ${U.esc(x.vendedor)}</span>` : "") + (x.cajero ? ` <span class="etq">Cobró: ${U.esc(x.cajero)}</span>` : ""));
     $("#ventaEstado").innerHTML = V.local
       ? `<span class="etq etq--por_verificar">Por enviar</span> <span class="etq">Hecha sin internet</span>${cola.buscar(V.local)?.error ? ` <span class="etq etq--error">${U.esc(cola.buscar(V.local).error)}</span>` : ""} ${etqVenta(p)}${etqPend}`
       : p ? (p.origen === "web" ? `<span class="etq etq--web">${GLOBO}Pedido de la página</span> ` : "") + (V.copia ? `<span class="etq">Sin internet: copia de la última conexión</span> ` : "") + etqVenta(p) + etqPend
@@ -2687,7 +2893,7 @@
     // el registro a mano de una factura hecha en otro sistema solo se ve si la venta ya tiene uno
     $("#boxFactura").hidden = !p || !V4 || (V10 && !!FE?.activo) || !V.factura || !!V.copia || (!!V.local && !V19) || !!p.saldo_inicial;
     if (!$("#boxFactura").hidden) pintarFactura();
-    $("#boxFE").hidden = (!p && !(noCobraAqui() && V.cond === "contado")) || !V10 || !FE?.activo || !!p?.saldo_inicial;
+    $("#boxFE").hidden = (!p && !vaACaja()) || !V10 || !FE?.activo || !!p?.saldo_inicial;
     if (!$("#boxFE").hidden) pintarFEVenta();
     $("#btnAnularVenta").hidden = !p || p.estado === "anulada" || !puede("anular");
     pintarDevoluciones();
@@ -3086,6 +3292,16 @@
       msg.textContent = "No hay suficiente: " + pasados.map((id) => `${prodDe(id).nombre} (hay ${cantTxt(Math.max(0, disponible(id)))})`).join(", ") + ". Baje la cantidad o registre la entrada de mercadería.";
       return false;
     }
+    // v43: quién hizo la venta (su código) y, si el administrador lo pidió, autorización para fiar
+    if (!V.pedido && !V.local && !esPF() && pideCodigos() && !V.vendedor) {
+      const quien = await pedirCodigo("vende", { boton: vaACaja() ? dondeCobra() : "Guardar" });
+      if (!quien) return false;
+      V.vendedor = quien;
+    }
+    if (V.cond === "credito" && (!V.pedido || !V.pedido.credito || V.local) && !V.autCredito && !esPF()) {
+      if (!(await autorizado("credito", `Venta a crédito · ${d.cliente_nombre} · ${fmt(actualizarTotal())}`))) return false;
+      V.autCredito = true;
+    }
     // venta hecha sin internet que todavía no se envía: se actualiza en la compu
     if (V.local) return guardarLocal(d, items);
     // venta nueva sin conexión: se guarda en la compu
@@ -3143,10 +3359,10 @@
     } finally { btn.disabled = false; }
   }
   $("#btnGuardarVenta").addEventListener("click", async () => {
-    const paraDespues = !V.pedido && V.cond === "contado", aCobrar = paraDespues && noCobraAqui();
+    const paraDespues = !V.pedido && V.cond === "contado", aCobrar = vaACaja();
     if (!(await guardarVenta())) return;
     if (aCobrar && V.local) { $("#dlgVenta").close(); toast("Se cayó el internet: la venta quedó en esta compu. Sin internet puede cobrarla usted (Ventas, arriba)."); return; }
-    if (aCobrar) { $("#dlgVenta").close(); toast("Enviada a cobrar. Le aparece al administrador en Ventas › Para cobrar."); return; }
+    if (aCobrar) { $("#dlgVenta").close(); toast(`Enviada a ${quienCobra() === "caja" ? "caja" : "cobrar"}. Le aparece a ${quienCobra()} en Ventas › Para cobrar.`); return; }
     if (paraDespues) { $("#dlgVenta").close(); toast("Guardada para después. La encuentra en Ventas › Por cobrar."); }
   });
   // clic afuera de una ventana = tocar su botón de cerrar (así cada una hace su propia pregunta si hay algo sin guardar)
@@ -3321,6 +3537,8 @@
   }
   async function despuesDeGuardar(id, antes) {
     let aviso = "";
+    // v43: quién la hizo y, si en esta compu no se cobra, a caja
+    if (!antes && V43 && (V.vendedor || vaACaja())) await anotarAtendio({ id }, vaACaja() ? "caja" : "vende", V.vendedor || null);
     if (V13) {
       const quiere = V.cond === "credito" && V.credCli ? V.credCli.id : null;
       const tenia = antes?.credito ? antes.cliente_id : null;
@@ -3660,6 +3878,7 @@
     $("#btnAbonoTodo").disabled = !(Number(CLI.saldo) > 0);
     $("#boxAbono").hidden = !(Number(CLI.saldo) > 0) || noCobraAqui();     // v27: con internet los abonos los recibe el administrador
     $("#abonoSoloAdmin").hidden = !(Number(CLI.saldo) > 0 && noCobraAqui());
+    $("#abonoSoloAdmin").textContent = `Los abonos los recibe ${quienCobra()} (Datos del negocio › Quién cobra). Sin internet sí puede recibirlos usted.`;
   }
   $("#cliSoloSaldo").addEventListener("change", pintarCuentaCliente);
   $("#cliVentas").addEventListener("click", (e) => {
@@ -3719,7 +3938,7 @@
     const monto = Number(f.monto.value), ref = f.referencia.value.trim();
     msg.className = "msg msg--error";
     if (!(monto > 0)) { msg.textContent = "Escriba el monto."; return; }
-    if (noCobraAqui()) { msg.textContent = "Los abonos los recibe el administrador."; return; }
+    if (noCobraAqui()) { msg.textContent = `Los abonos los recibe ${quienCobra()}.`; return; }
     if (monto > Number(CLI.saldo) + 0.001) { msg.textContent = `Debe ${fmt(CLI.saldo)}: el abono no puede ser mayor.`; return; }
     if (["sinpe", "transferencia", "cheque"].includes(f.metodo.value) && !ref) { msg.textContent = f.metodo.value === "cheque" ? "Ponga el número del cheque." : "Ponga el número de comprobante."; return; }
     if (!(await pedirPin("recibir el abono"))) return;   // v32
@@ -3780,10 +3999,11 @@
       toast("Abono anulado"); await recargarCliente(); cargarVentas();
     }
   });
-  $("#btnCobrarCredito").addEventListener("click", () => {
+  $("#btnCobrarCredito").addEventListener("click", async () => {
     const c = CLI, tel = U.soloDigitos(c.telefono), num = U.soloDigitos(ajustesCache.sinpe_numero);
     if (tel.length < 8) return toast("El cliente no tiene teléfono.", true);
     if (!(Number(c.saldo) > 0)) return toast("Este cliente no debe nada.", true);
+    if (!(await autorizado("estado_cuenta", `Estado de cuenta · ${c.nombre} · ${fmt(c.saldo)}`))) return;     // v43
     const pend = cliVentas.filter((p) => p.total - p.pagado_registrado > 0).sort((a, b) => String(a.vence).localeCompare(String(b.vence)));
     const msg = [
       `¡Hola, ${c.nombre}! Le saludamos de ${C.NEGOCIO}.`,
@@ -4141,14 +4361,16 @@
     }).join("") || `<li class="vacio-adm">Esta venta todavía no tiene comprobante electrónico.</li>`;
     const vig = feVigente(), anulada = V.pedido?.estado === "anulada";
     // v27: con "Solo el administrador cobra", el empleado deja los datos y el comprobante sale cuando el administrador cobra
-    const alCobrar = noCobraAqui() && !V.local && !vig && !anulada && V.cond !== "credito" && !V.pedido?.credito;
+    const alCobrar = noCobraAqui() && !V.local && !vig && !anulada
+      && ((V.cond !== "credito" && !V.pedido?.credito) || modoCobro() === "caja");     // v43: con "Solo caja", también la de crédito la factura caja
     $("#feAlCobrar").hidden = !alCobrar;
     if (alCobrar) {
       $("#feEmitir").hidden = true; $("#feSinRedInfo").hidden = true;
+      const cuando = V.cond === "credito" || V.pedido?.credito ? `cuando ${quienCobra()} la facture` : `cuando ${quienCobra()} cobre`;
       $("#feAlCobrarTxt").textContent = V.factura
-        ? `Factura a nombre de ${V.factura.nombre} (${V.factura.identificacion}). Sale sola cuando el administrador cobre.`
-        : V.exo ? "Esta venta tiene exoneración: ponga los datos de la factura. Sale sola cuando el administrador cobre."
-        : "El tiquete sale solo cuando el administrador cobre. Si el cliente quiere factura, ponga sus datos.";
+        ? `Factura a nombre de ${V.factura.nombre} (${V.factura.identificacion}). Sale ${cuando}.`
+        : V.exo ? `Esta venta tiene exoneración: ponga los datos de la factura. Sale ${cuando}.`
+        : `El comprobante sale ${cuando}. Si el cliente quiere factura, ponga sus datos.`;
       $("#btnFEPideFactura").textContent = V.factura ? "Cambiar datos de la factura" : "El cliente pide factura";
       return;
     }
@@ -4178,6 +4400,13 @@
   }
   async function accionFE(cuerpo, espera) {
     if (V.dirty) { $("#feMsg").className = "msg msg--error"; $("#feMsg").textContent = "Primero guarde los cambios de la venta."; return; }
+    // v43: la mandaron a caja (por ejemplo a crédito) y caja la factura: primero quién la atiende
+    if (cuerpo.accion === "emitir" && V43 && V.pedido?.en_caja && !V.local) {
+      let cajero = null;
+      if (pideCodigos()) { cajero = await pedirCodigo("cobra", { texto: "Quien atiende en caja escribe su código (sale en la factura)." }); if (!cajero) return; }
+      await anotarAtendio({ id: V.pedido.id }, "cobra", cajero);
+      V.pedido.en_caja = false; if (cajero) V.pedido.cajero = cajero.nombre;
+    }
     V.fe = V.fe || [];
     const msg = $("#feMsg"), botones = $$("#boxFE button");
     botones.forEach((b) => (b.disabled = true));
@@ -4383,6 +4612,7 @@
   }
   $("#listaDevoluciones").addEventListener("click", async (e) => {
     const b = e.target.closest("[data-dev-nc]"); if (!b) return;
+    if (!(await autorizado("nc", `Nota de crédito por devolución · ${V.pedido?.codigo || ""}`))) return;     // v43
     b.disabled = true;
     try { await llamarFE({ accion: "devolucion", devolucion_id: Number(b.dataset.devNc) }); toast("Nota de crédito enviada a Hacienda."); }
     catch (err) { toast(errTxt(err), true); }
@@ -4453,6 +4683,7 @@
     const { total, reint } = devTotales();
     if (!await preguntar(`Se devuelven ${fmt(total)} en productos y vuelven al inventario.` + (reint > 0 ? `\nSe le entregan ${fmt(reint)} ${ETQ_REINT[DEV.metodo]}.` : "\nNo se le devuelve plata: se rebaja de lo que debe.")
       + (V10 && FE?.activo ? "\nSe hace la nota de crédito de lo devuelto." : ""), { titulo: "¿Hacer la devolución?", si: "Devolver" })) return;
+    if (!(await autorizado("nc", `Devolución de ${fmt(total)} · ${V.pedido?.codigo || ""} · ${motivo}`))) return;     // v43
     btn.disabled = true; msg.textContent = "";
     try {
       const { data, error } = await db.rpc("registrar_devolucion", { p: { pedido_id: V.pedido.id, motivo, metodo: reint > 0 ? DEV.metodo : null, items } });
@@ -4542,7 +4773,7 @@
         if (g.error) { msg.textContent = errTxt(g.error); return; }
         V.factura = g.data;
         $("#dlgReceptor").close();
-        toast("Datos de la factura guardados. La factura sale cuando el administrador cobre.");
+        toast(`Datos de la factura guardados. La factura la hace ${quienCobra()}.`);
         pintarFEVenta();
         return;
       }
@@ -4646,6 +4877,7 @@
       if (motivo === null) return;
       if (motivo.trim().length < 3) return toast("Escriba el motivo.", true);
       if (!await preguntar("Se emite una nota de crédito por el total y el comprobante queda anulado ante Hacienda. ¿Seguir?")) return;
+      if (!(await autorizado("nc", `Nota de crédito · ${V.pedido?.codigo || ""} · ${motivo.trim()}`))) return;     // v43
       return accionFE({ accion: "anular", documento_id: id, motivo: motivo.trim() }, "Emitiendo la nota de crédito…");
     }
     if (acc === "xml") return descargarXmlFE(id);
@@ -6812,9 +7044,9 @@
     if (bloq) { $("#boxPago").hidden = true; $("#btnAbonar").hidden = true; }
     caja.hidden = !(bloq && pend && (!cred || credListo));
     if (!caja.hidden) {
-      $("#cobraAdminTxt").textContent = cred ? "Los abonos los recibe el administrador."
-        : !p ? "Esta venta la cobra el administrador. Toque “Enviar a cobrar” y le aparece en su compu al momento."
-        : "Enviada a cobrar: le aparece al administrador en Ventas › Para cobrar. Si cambia algo, toque “Guardar cambios”.";
+      $("#cobraAdminTxt").textContent = cred ? `Los abonos los recibe ${quienCobra()}.`
+        : !p ? `Esta venta la cobra ${quienCobra()}. Toque “${dondeCobra()}” y le aparece en su compu al momento.`
+        : `Enviada a ${quienCobra() === "caja" ? "caja" : "cobrar"}: le aparece a ${quienCobra()} en Ventas › Para cobrar. Si cambia algo, toque “Guardar cambios”.`;
     }
     $("#boxPago .cobro__tit").textContent = cred ? "Abono" : "Cobrar";
     if (fp.dataset.montoAuto !== "0") fp.monto.value = cred ? "" : saldo || "";
@@ -6827,9 +7059,9 @@
     const aCredito = V.cond === "credito" && (!p || !p.credito || !!V.local);
     const fuerte = aCredito || (!p && V.cond !== "contado");
     const total = V.items ? V.items.reduce((a, i) => a + (Number(i.cantidad) || 0) * (Number(i.precio_unit) || 0), 0) : 0;
-    const aCobrar = !p && V.cond === "contado" && noCobraAqui();      // v27: el empleado la manda al administrador
-    g.textContent = aCredito ? `Guardar a crédito${total > 0 ? " " + fmt(total) : ""}` : p ? "Guardar cambios"
-      : V.cond === "apartado" ? "Guardar apartado" : aCobrar ? `Enviar a cobrar${total > 0 ? " " + fmt(total) : ""}` : "Guardar para después";
+    const aCobrar = vaACaja();      // v27/v43: el empleado la manda al administrador o a caja
+    g.textContent = aCobrar ? `${dondeCobra()}${total > 0 ? " " + fmt(total) : ""}` : aCredito ? `Guardar a crédito${total > 0 ? " " + fmt(total) : ""}` : p ? "Guardar cambios"
+      : V.cond === "apartado" ? "Guardar apartado" : "Guardar para después";
     g.className = `btn ${aCredito || aCobrar ? "btn--cobrar" : fuerte ? "btn--negro" : "btn--linea"}`;
     g.hidden = !!V.copia || p?.estado === "anulada" || (!!p && !V.dirty);
   }
@@ -6937,6 +7169,17 @@
     if (guardarPrimero) pregunta = `Se guarda la venta y se cobran ${fmt(d.monto)} ${COMO[d.metodo] || ""}.${vuelto}` + (pregunta ? "\n\n" + pregunta : "");
     if (pregunta && !await preguntar(pregunta, { titulo: guardarPrimero ? "¿Cobrar la venta?" : "", si: guardarPrimero ? `Cobrar ${fmt(d.monto)}` : "Sí, seguir", cobrar: guardarPrimero })) return;
     if (!(await pedirPin("cobrar"))) return;          // v32
+    // v43: quién hizo la venta (si es nueva) y quién cobra
+    let cajero = null;
+    if (pideCodigos() && !V.local) {
+      if (!V.pedido && !V.vendedor) {
+        const v = await pedirCodigo("vende", { titulo: "¿Quién hizo la venta?", boton: "Seguir" });
+        if (!v) return;
+        V.vendedor = v;
+      }
+      cajero = V.vendedor?.cobra ? V.vendedor : await pedirCodigo("cobra", { boton: `Cobrar ${fmt(d.monto)}` });
+      if (!cajero) return;
+    }
     // al guardar la venta el formulario se vuelve a pintar: lo que falta se toma antes
     const archivoSel = f.comprobante.files[0] || null, compId = f.dataset.compId || null, rutaComp = f.dataset.ruta || null;
     if (guardarPrimero && !(await guardarVenta())) return;
@@ -6952,6 +7195,7 @@
       rec.venta.pagos = [...(rec.venta.pagos || []), pago];
       rec.error = null;
       cola.guardar(rec);
+      if (cajero) anotarAtendio({ uuid: rec.id, temp: rec.temp }, "cobra", cajero);     // v43
       f.reset();
       toast("Pago anotado. Se envía con la venta cuando haya internet.");
       abrirLocal(rec.id); pintarVentas();
@@ -6964,6 +7208,7 @@
       if (usada) { msg.textContent = "¡Alerta! Ese comprobante ya está anotado en otro pago hecho sin internet."; return; }
       const a = acciones.agregar("pago", pago, { id: oid, venta: { id: p.id }, desc: `Pago de ${fmt(d.monto)} (${ETQ_METODO[d.metodo] || d.metodo}) · ${p.codigo} · ${p.cliente_nombre}` });
       if (!a) { msg.textContent = "No hay espacio en esta compu para guardarlo."; return; }
+      if (cajero || p.en_caja) anotarAtendio({ id: p.id }, "cobra", cajero);     // v43
       f.reset(); $("#txtBanco").value = "";
       toast("Sin internet: pago anotado en esta compu. Se envía solo cuando vuelva la conexión.");
       aplicarPendientesVenta(); pintarVenta(); cargarVentas(); pintarBandaRed();
@@ -6978,6 +7223,8 @@
     btn.disabled = true; msg.textContent = "";
     try {
       if (rutaComp) d.comprobante_path = rutaComp;
+      // v43: primero quién cobra (así sale en el comprobante que se emite después)
+      if (cajero || p.en_caja) { await anotarAtendio({ id: p.id }, "cobra", cajero); cajero = null; p.en_caja = false; }
       const r = await db.from("pagos").insert(V19 ? { ...d, offline_id: oid } : d).select("id").single();
       if (r.error) {
         if (r.error.code === "23505") {
@@ -7586,6 +7833,7 @@
         : "¿Por qué se anula esta venta? (queda registrado)");
       if (motivo === null) return;
       if (motivo.trim().length < 5) return toast("Escriba el motivo (al menos 5 letras).", true);
+      if (conFE && !(await autorizado("nc", `Anular ${V.pedido?.codigo || ""} · ${motivo.trim()}`))) return;     // v43
       const p = V.pedido;
       acciones.agregar("anular", { motivo: motivo.trim().slice(0, 300) }, { venta: refVenta(), desc: `Anular ${p.codigo} · ${p.cliente_nombre}: ${motivo.trim().slice(0, 60)}` });
       toast(V.local ? "Anulada. Se envía junto con la venta." : "Sin internet: la anulación se envía al volver la conexión.");
@@ -7602,6 +7850,7 @@
     if (motivo === null) return;
     if (motivo.trim().length < 5) return toast("Escriba el motivo (al menos 5 letras).", true);
     if (doc) {
+      if (!(await autorizado("nc", `Anular ${V.pedido?.codigo || ""} · ${motivo.trim()}`))) return;     // v43
       const nc = await accionFE({ accion: "anular", documento_id: doc.id, motivo: motivo.trim().slice(0, 180) }, "Emitiendo la nota de crédito…");
       if (!nc || nc.tipo !== "03" || nc.estado === "rechazado") return toast("No se pudo hacer la nota de crédito, así que la venta no se anuló. Vea el mensaje en Comprobante electrónico.", true);
     }
@@ -7799,6 +8048,8 @@
       ${fila("Fecha", fechaCR(p.created_at, { dateStyle: "short", timeStyle: "short" }))}
       ${fila("Cliente", U.esc(p.cliente_nombre))}
       ${p.cliente_telefono ? fila("Teléfono", U.esc(U.fmtTel(p.cliente_telefono))) : ""}
+      ${p.vendedor || V.vendedor ? fila("Vendedor", U.esc(p.vendedor || V.vendedor.nombre)) : ""}
+      ${p.cajero ? fila("Cajero", U.esc(p.cajero)) : ""}
       ${entrega}
       <div class="r-lin"></div>
       ${items || "<div>Sin productos</div>"}
