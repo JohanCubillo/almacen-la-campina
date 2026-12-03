@@ -835,3 +835,15 @@ dl.atajos kbd { font: 700 .85rem/1 ui-monospace, monospace; padding: .25em .5em;
 .aviso-version { position: sticky; top: 0; z-index: 60; display: flex; gap: .75rem; align-items: center; justify-content: center; flex-wrap: wrap;
   padding: .5rem 1rem; background: #fff4c2; border-bottom: 1px solid #e6c84a; font-weight: 600; }
 .aviso-version[hidden] { display: none; }
+
+/* v43: quién cobra, código de cada persona, personal */
+.adm input[type=radio] { width: 20px; height: 20px; min-height: 0; padding: 0; accent-color: var(--negro); }
+#formCobro .check, #boxCodigos .check { display: flex !important; margin: .35em 0; }
+.personal-lista { list-style: none; margin: .5rem 0 1rem; padding: 0; display: grid; gap: .4rem; }
+.personal-lista li { display: flex; align-items: center; justify-content: space-between; gap: .75rem; border: 1px solid #ddd; border-radius: 8px; padding: .55em .8em; }
+.personal-lista li.inactivo { opacity: .55; }
+.personal-lista .etqs { display: flex; flex-wrap: wrap; gap: .3em; font-size: .85em; }
+.personal-form { margin-top: .75rem; display: grid; gap: .6rem; }
+.personal-flags { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
+.personal-btns { display: flex; gap: .5rem; flex-wrap: wrap; }
+.atendio-info { font-size: .9em; color: #444; margin: .25rem 0 0; }

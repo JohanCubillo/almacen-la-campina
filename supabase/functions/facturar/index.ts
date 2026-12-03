@@ -397,6 +397,11 @@ Deno.serve(async (req) => {
         const t = String(cond?.valor || "").trim();
         if (t) datos = { ...datos, condicionesAlmacen: t.slice(0, 2000) };
       }
+      // v43: quién vendió y quién cobró (si se puso el código de la persona)
+      if (pedidoId && ["01", "04"].includes(c.tipo)) {
+        const { data: at, error: eAt } = await db.from("pedidos").select("vendedor,cajero").eq("id", pedidoId).maybeSingle();
+        if (!eAt && at && (at.vendedor || at.cajero)) datos = { ...datos, atendio: { vendedor: at.vendedor || null, cajero: at.cajero || null } };
+      }
       const { data, error } = await db.from("fe_documentos").insert({
         pedido_id: pedidoId, tipo: c.tipo, ambiente: em!.ambiente, clave: c.clave, consecutivo: c.consecutivo,
         fecha_emision: c.fechaEmision, receptor, total: c.total, impuesto: c.impuesto, datos,

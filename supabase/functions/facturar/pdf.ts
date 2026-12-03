@@ -143,6 +143,9 @@ export function pdfComprobante(op: { tipo: string; datos: Dic; ambiente: string;
     d.condicionVenta === "02" ? `Crédito a ${d.plazoCredito || "?"} días` : "Contado",
     medios ? `Pago: ${medios}` : "",
     `Actividad económica ${d.codigoActividadEmisor || ""}`,
+    // v43: quién atendió
+    (d.atendio as Dic | undefined)?.vendedor ? `Vendedor: ${(d.atendio as Dic).vendedor}` : "",
+    (d.atendio as Dic | undefined)?.cajero ? `Cajero: ${(d.atendio as Dic).cajero}` : "",
   ].filter(Boolean);
   const filas = Math.max(datosRc.length, cond.length);
   for (let i = 0; i < filas; i++) {
