@@ -119,6 +119,7 @@
   let COBRO_ADMIN = false; // el interruptor está encendido
   let V43 = false;         // personal con código, caja que cobra y autorizaciones (v43_personal_caja.sql)
   let MODO_COBRO = "todos"; // v43: todos | admin | caja
+  let AUT_DESC_HASTA = 0;  // v45: hasta cuándo vale el código de quien autorizó descuentos (en la base, 30 min por usuario)
   let PERSONAL = null;     // v43: { sal, lista: [{ id, nombre, pin, vende, cobra, autoriza }] } para revisar el código sin internet
   let V28 = false;         // descuento máximo en la venta (v28_margen_precios.sql)
   let DESC_MAX = 15;       // % que se puede bajar un precio en la venta (con permiso de precios)
@@ -1655,7 +1656,7 @@
   // (si todavía no hay nadie en Personal no se pide: así no se traba la venta)
   const pideCodigos = () => V43 && ajustesCache.codigo_personal === "si" && (!PERSONAL || (PERSONAL.lista || []).length > 0);
   const pideAutorizar = (que) => V43 && !esAdministradorReal() && String(ajustesCache.autorizar || "").split(",").includes(que);
-  const QUE_AUT = { nc: "la nota de crédito", credito: "la venta a crédito", estado_cuenta: "el estado de cuenta" };
+  const QUE_AUT = { nc: "la nota de crédito", credito: "la venta a crédito", estado_cuenta: "el estado de cuenta", descuento: "el descuento" };
   async function cargarPersonalLocal() {
     if (!V43 || !enLinea()) return;
     try {
@@ -1722,6 +1723,7 @@
     });
   }
   // true si puede seguir (no hace falta, o alguien que autoriza puso su código)
+  const autorizado_ = (que, detalle) => autorizado(que, detalle);
   async function autorizado(que, detalle) {
     if (!pideAutorizar(que)) return true;
     if (PERSONAL && !(PERSONAL.lista || []).some((x) => x.autoriza)) { toast(`Para ${QUE_AUT[que]} hace falta la autorización de alguien, pero nadie en Personal tiene marcado “Autoriza”. Pídale al administrador.`, true); return false; }
@@ -1847,7 +1849,7 @@
     plazo_dias: "Plazo (días)", rol: "Rol", valor: "Valor", envio: "Envío", costo_envio: "Envío", nota: "Nota", credito: "A crédito",
     vence: "Vence", entrega: "Entrega", direccion: "Dirección", identificacion: "Identificación", correo: "Correo",
     telegram_token: "Token de Telegram", telegram_chat: "Chat de Telegram", motivo: "Motivo", proveedor: "Proveedor", documento: "Documento",
-    vendedor: "Vendedor", cajero: "Cajero", en_caja: "En caja", vende: "Vende", cobra: "Cobra", autoriza: "Autoriza", pin: "Código",
+    vendedor: "Vendedor", cajero: "Cajero", en_caja: "En caja", desc_autorizado: "Descuento autorizado", vende: "Vende", cobra: "Cobra", autoriza: "Autoriza", pin: "Código",
     modo: "Quién cobra", solo_admin: "Solo el administrador cobra", tipo: "Tipo", ambiente: "Ambiente", situacion: "Situación"
   };
   const DINERO_BIT = /^(precio|precio_oferta|precio_unit|monto|total|costo|costo_envio|envio|limite|saldo|fondo|subtotal|contado|esperado|diferencia|total_costo|costo_unit)$/;
@@ -3051,17 +3053,23 @@
     // v31: al bajarlo, nunca por debajo del costo (con exoneración el costo baja igual que el precio).
     // A su precio normal siempre se vende, aunque el costo esté más alto.
     const costo = V31 && Number(prod?.costo) > 0 ? r2(precioConExo(prod, Number(prod.costo))) : null;
+    // v45: descuentos con el código de quien autoriza: sin el código no se baja; con él, hasta el costo
+    const conCodigo = pideAutorizar("descuento");
+    const autorizado = conCodigo && (AUT_DESC_HASTA || 0) > Date.now();
+    if (conCodigo) minimo = autorizado ? (costo != null ? Math.min(costo, base) : 0.01) : base;
     const porCosto = costo != null && Math.min(costo, base) > minimo;
     if (porCosto) minimo = Math.min(costo, base);
-    return { base, pct, minimo, costo, porCosto };
+    return { base, pct, minimo, costo, porCosto, conCodigo, autorizado };
   }
   function abrirPrecio(n) {
     const it = V.items[n]; if (!it) return;
     precioN = n;
-    const { base, pct, minimo, costo, porCosto } = limitesPrecio(it), admin = esAdministradorReal();
+    const { base, pct, minimo, costo, porCosto, conCodigo, autorizado } = limitesPrecio(it), admin = esAdministradorReal();
     $("#precioProd").textContent = it.descripcion;
     $("#precioNuevo").value = it.precio_unit;
-    $("#precioInfo").textContent = `Precio normal ${fmt(base)}.` + (minimo < base - 0.005 ? ` Se puede bajar hasta ${fmt(minimo)}${porCosto ? " (el costo)" : ` (${pct} %)`}.` : " No se puede bajar.")
+    $("#precioInfo").textContent = `Precio normal ${fmt(base)}.`
+      + (conCodigo && !autorizado ? " Para bajarlo hace falta el código de quien autoriza."
+        : minimo < base - 0.005 ? ` Se puede bajar hasta ${fmt(minimo)}${porCosto ? " (el costo)" : conCodigo ? " (autorizado)" : ` (${pct} %)`}.` : " No se puede bajar.")
       + (admin && costo != null ? ` Costo ${fmt(costo)}.` : "")
       + (admin ? " Usted es administrador: puede bajarlo más, con confirmación." : "");
     $("#precioCat").checked = false;
@@ -3077,7 +3085,13 @@
     if (!it) { $("#dlgPrecio").close(); return; }
     const val = r2(Number($("#precioNuevo").value));
     if (!(val > 0)) { msg.textContent = "Escriba el precio."; return; }
-    const { base, pct, minimo, costo, porCosto } = limitesPrecio(it);
+    let { base, pct, minimo, costo, porCosto, conCodigo, autorizado } = limitesPrecio(it);
+    // v45: hace falta el código de quien autoriza (vale 30 minutos en esta compu)
+    if (val < minimo - 0.005 && conCodigo && !autorizado) {
+      if (!(await autorizado_("descuento", `${it.descripcion}: ${fmt(base)} → ${fmt(val)} · ${V.pedido?.codigo || "venta nueva"}`))) return;
+      AUT_DESC_HASTA = Date.now() + 28 * 60000;
+      ({ base, pct, minimo, costo, porCosto } = limitesPrecio(it));
+    }
     if (val < minimo - 0.005) {
       if (!esAdministradorReal()) {
         msg.textContent = porCosto ? `No se puede vender por debajo del costo: lo mínimo es ${fmt(minimo)}. Pídale al administrador.`
@@ -3305,6 +3319,16 @@
       const quien = await pedirCodigo("vende", { boton: vaACaja() ? dondeCobra() : "Guardar" });
       if (!quien) return false;
       V.vendedor = quien;
+    }
+    // v45: precios rebajados que todavía no están autorizados en esta venta (el permiso del código venció)
+    if (pideAutorizar("descuento") && (AUT_DESC_HASTA || 0) <= Date.now()) {
+      const ya = V.pedido?.desc_autorizado || {};
+      const bajos = V.items.filter((i) => precioConLapiz(i) && Number(i.precio_unit) < limitesPrecio(i).base - 0.005
+        && !(ya[i.producto_id] != null && Number(i.precio_unit) >= Number(ya[i.producto_id]) - 0.01));
+      if (bajos.length) {
+        if (!(await autorizado_("descuento", `Precios rebajados en ${V.pedido?.codigo || "venta nueva"}: ${bajos.map((i) => i.descripcion).join(", ").slice(0, 80)}`))) return false;
+        AUT_DESC_HASTA = Date.now() + 28 * 60000;
+      }
     }
     if (V.cond === "credito" && (!V.pedido || !V.pedido.credito || V.local) && !V.autCredito && !esPF()) {
       if (!(await autorizado("credito", `Venta a crédito · ${d.cliente_nombre} · ${fmt(actualizarTotal())}`))) return false;
