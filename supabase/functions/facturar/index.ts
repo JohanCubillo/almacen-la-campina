@@ -167,7 +167,15 @@ Deno.serve(async (req) => {
       const j = await r.json().catch(() => null) as Record<string, unknown> | null;
       if (!j || !j.nombre) return resp({ ok: true, encontrado: false });
       const TIPO: Record<string, string> = { "01": "fisica", "02": "juridica", "03": "dimex", "04": "nite" };
-      return resp({ ok: true, encontrado: true, nombre: String(j.nombre).trim().slice(0, 100), tipo_id: TIPO[String(j.tipoIdentificacion || "")] || null });
+      // v44: actividades inscritas (primero la principal), régimen y situación (moroso / omiso)
+      const acts = (Array.isArray(j.actividades) ? j.actividades as Record<string, unknown>[] : [])
+        .filter((a) => String(a.estado || "A").toUpperCase() === "A" && /^([0-9]{4}\.[0-9]|[0-9]{6})$/.test(String(a.codigo || "").trim()))
+        .sort((a, b) => (String(a.tipo) === "P" ? 0 : 1) - (String(b.tipo) === "P" ? 0 : 1))
+        .map((a) => ({ codigo: String(a.codigo).trim(), descripcion: String(a.descripcion || "").replace(/\s+/g, " ").trim().slice(0, 160), principal: String(a.tipo) === "P" }));
+      const sit = (j.situacion || {}) as Record<string, unknown>, reg = (j.regimen || {}) as Record<string, unknown>;
+      return resp({ ok: true, encontrado: true, nombre: String(j.nombre).trim().slice(0, 100), tipo_id: TIPO[String(j.tipoIdentificacion || "")] || null,
+        actividades: acts, regimen: String(reg.descripcion || "").slice(0, 80) || null,
+        estado: String(sit.estado || "").slice(0, 40) || null, moroso: String(sit.moroso || "").toUpperCase() === "SI", omiso: String(sit.omiso || "").toUpperCase() === "SI" });
     }
 
     // ---------- correos al cliente (no necesitan las credenciales de Hacienda) ----------
@@ -452,7 +460,9 @@ Deno.serve(async (req) => {
       const { data: pagos } = await db.from("pagos").select("metodo,monto").eq("pedido_id", pedidoId).eq("anulado", false);
       let receptor = null;
       if (tipo === "01") {
-        const { data: f } = await db.from("facturas").select("tipo_id,identificacion,nombre,correo").eq("pedido_id", pedidoId).maybeSingle();
+        // v44: con la actividad económica del cliente (si la columna todavía no existe, sin ella)
+        let { data: f, error: eF } = await db.from("facturas").select("tipo_id,identificacion,nombre,correo,actividad").eq("pedido_id", pedidoId).maybeSingle();
+        if (eF) ({ data: f } = await db.from("facturas").select("tipo_id,identificacion,nombre,correo").eq("pedido_id", pedidoId).maybeSingle());
         if (!f) throw new ErrorComprobante("Faltan los datos del cliente para la factura: toque “Emitir factura” y llénelos.");
         if (exo?.identificacion && String(f.identificacion || "").replace(/\D/g, "") !== exo.identificacion)
           throw new ErrorComprobante(`La exoneración es de la cédula ${exo.identificacion}: la factura tiene que salir a esa cédula.`);
