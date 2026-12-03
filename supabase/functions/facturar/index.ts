@@ -93,6 +93,18 @@ Deno.serve(async (req) => {
   if (!permitido) return resp({ ok: false, error: necesario === "anular" ? "No tiene permiso para anular (nota de crédito)."
     : necesario === "compras" ? "No tiene permiso para contestar facturas de proveedores."
     : necesario === "productos" ? "No tiene permiso para editar productos." : necesario ? "No tiene permiso para facturar." : "Solo el administrador." }, 403);
+  // v47: con "Solo caja" o "Solo el administrador" (Datos del negocio › Quién cobra), el tiquete o la
+  // factura de una venta lo emite solo quien puede cobrar. Lo hecho sin internet se registra igual
+  // (ese comprobante ya se le entregó al cliente).
+  if (accion === "emitir") {
+    const c = await usuario.rpc("puede_cobrar");
+    if (!c.error && c.data === false) {
+      const m = await usuario.rpc("modo_cobro");
+      return resp({ ok: false, error: m.data === "caja"
+        ? "Los comprobantes los hace caja: mande la venta con “Enviar a caja”."
+        : "Los comprobantes los hace el administrador: mande la venta con “Enviar a cobrar”." }, 403);
+    }
+  }
   const { data: quien } = await usuario.auth.getUser();
   const db = createClient(URL_SB, LLAVE_SERVICIO, { auth: { persistSession: false } });
 
