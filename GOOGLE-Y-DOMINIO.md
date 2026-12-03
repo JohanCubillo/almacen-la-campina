@@ -1,17 +1,18 @@
 # Google, dominio propio y app del panel
 
-## 1. Antes de mostrarlo en Google
+## 1. Mostrarlo en Google
 
-El sitio todavía tiene `noindex` (Google no lo muestra). Cuando el dueño apruebe la página:
+Desde diciembre 2026 el sitio ya está abierto a Google (`index, follow` en `index.html`).
+Las páginas de cada producto (`p/<id>/`) copian lo mismo en la siguiente corrida de la acción
+**Páginas de productos** (cada 3 horas, o a mano en Actions).
 
-1. En `index.html` borre la línea `<meta name="robots" content="noindex, nofollow" />`.
-2. Suba el cambio (`git add . && git commit -m "Publicar en Google" && git push`).
-
-Ya quedó listo lo que Google y Facebook leen:
+Lo que Google y Facebook leen:
 
 - Ficha del negocio para Google (tipo ferretería, dirección, teléfono, Facebook) dentro de `index.html`.
-- Imagen para compartir en WhatsApp y Facebook: `assets/img/og.jpg` (1200 × 630).
-- `sitemap.xml` con la página principal. Las páginas del panel y de “Mi pedido” no se indexan.
+- Imagen para compartir en WhatsApp y Facebook: `assets/img/og.jpg` (1200 × 630); cada producto con foto tiene la suya.
+- `sitemap.xml` con la página principal y todas las de productos. Las páginas del panel y de “Mi pedido” no se indexan.
+
+Para volver a esconderlo: en `index.html` poner `<meta name="robots" content="noindex, nofollow" />` y correr la acción.
 
 ## 2. Perfil de Google (Google Maps)
 
