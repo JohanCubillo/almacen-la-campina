@@ -485,7 +485,7 @@ git push
 ```
 GitHub Pages actualiza en 1–2 minutos. Probar local: `python -m http.server 8080`.
 
-**Cuando el dueño apruebe el sitio:** quitar en `index.html` la línea `<meta name="robots" content="noindex, nofollow" />`.
+**Google:** el sitio ya está abierto a Google (`index, follow`); ver **GOOGLE-Y-DOMINIO.md**.
 
 ## Estructura
 ```
@@ -510,7 +510,7 @@ SEGURIDAD.md, FACTURACION.md, GOOGLE-Y-DOMINIO.md
 - Confirmar precios de las láminas (vienen de anuncios, + IVA) y poner precio a los demás.
 - Número SINPE, titular y horario.
 - Logo original en buena resolución.
-- Aprobación del sitio → quitar `noindex` (ver **GOOGLE-Y-DOMINIO.md**).
+- Google: enviar `sitemap.xml` en Search Console (ver **GOOGLE-Y-DOMINIO.md**).
 - Zonas y precios de envío, y si quiere avisos por Telegram.
 - Medidas reales de las láminas que vende (largo y ancho útil) para afinar la calculadora.
 
