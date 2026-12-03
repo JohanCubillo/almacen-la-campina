@@ -3460,7 +3460,8 @@
     if (fac) ["tipo_id", "identificacion", "nombre", "correo", "estado", "consecutivo", "clave", "mensaje"].forEach((k) => (f.elements[k].value = fac[k] ?? ""));
     else { f.nombre.value = V.pedido.cliente_nombre || ""; f.estado.value = "pendiente"; }
   }
-  $("#btnNuevaFactura").addEventListener("click", () => { pintarFactura(true); $("#formFactura").identificacion.focus(); });
+  $("#btnNuevaFactura").addEventListener("click", () => { pintarFactura(true); $("#facBusca").textContent = ""; $("#formFactura").identificacion.focus(); });
+  buscarCedulaAlEscribir($("#formFactura"), $("#facBusca"));
   $("#formFactura").addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = e.currentTarget, msg = $("#facturaMsg");
@@ -3815,7 +3816,7 @@
     $("#cliCifras").hidden = !CLI;
     $("#boxAbono").open = false;
     if (!$("#dlgCliente").open) $("#dlgCliente").showModal();
-    if (!CLI) { f.nombre.focus(); return; }
+    if (!CLI) { f.identificacion.focus(); return; }
     pintarCifrasCliente();
     await cargarCuentaCliente();
   }
@@ -4280,6 +4281,7 @@
     f.monto.focus();
   }, "No es cliente de crédito todavía: se crea al pasar el saldo.");
   $("#formSaldoManual").nombre.addEventListener("input", () => { if (saldoCli) { saldoCli = null; $("#saldoCliElegido").hidden = true; } });
+  buscarCedulaAlEscribir($("#formSaldoManual"), $("#saldoBusca"), {});
   $("#formSaldoManual").addEventListener("submit", (e) => {
     e.preventDefault();
     const f = e.currentTarget, msg = $("#saldoManualMsg");
@@ -4763,6 +4765,45 @@
       r.estado && !/^inscrito/i.test(r.estado) && `estado: ${r.estado}`].filter(Boolean);
     return { txt: `Inscrito en Hacienda: ${r.nombre}${r.regimen ? " · " + r.regimen : ""}${avisos.length ? " · ⚠ " + avisos.join(" · ") : ""}`, alerta: avisos.length > 0 };
   }
+
+  // busca la cédula en Hacienda mientras se escribe (sin Enter) y llena nombre y tipo
+  //   tipos: cómo se llama cada tipo en ese formulario (por ejemplo "01" o "fisica")
+  function buscarCedulaAlEscribir(f, info, tipos = { fisica: "fisica", juridica: "juridica", dimex: "dimex", nite: "nite" }) {
+    let auto = false, t = 0;
+    const ponerTipo = (v) => { if (v && tipos[v] && f.tipo_id) f.tipo_id.value = tipos[v]; };
+    const buscar = (id) => {
+      info.textContent = "Buscando en Hacienda…"; info.className = "ayuda recep-busca";
+      consultarHacienda(id).then((r) => {
+        if (U.soloDigitos(f.identificacion.value) !== id) return;
+        if (!r.encontrado) { info.textContent = "No aparece inscrito en Hacienda. Escriba el nombre como sale en la cédula."; return; }
+        if (!f.nombre.value.trim() || auto) { f.nombre.value = r.nombre; auto = true; }
+        ponerTipo(r.tipo_id);
+        const x = textoHacienda(r);
+        info.textContent = x.txt; info.className = "ayuda recep-busca " + (x.alerta ? "recep-busca--alerta" : "recep-busca--ok");
+      }).catch((err) => { info.textContent = "No se pudo consultar a Hacienda: " + errTxt(err); });
+    };
+    f.identificacion.addEventListener("input", () => {
+      const id = U.soloDigitos(f.identificacion.value);
+      clearTimeout(t);
+      if (id.length === 9) ponerTipo("fisica");
+      else if (id.length === 10) ponerTipo(id.startsWith("3") ? "juridica" : f.tipo_id?.value === tipos.nite ? "nite" : "juridica");
+      else if (id.length >= 11) ponerTipo("dimex");
+      if (auto) { f.nombre.value = ""; auto = false; }
+      info.textContent = ""; info.className = "ayuda recep-busca";
+      if (id.length < 9 || !enLinea()) return;
+      t = setTimeout(() => buscar(id), 450);
+    });
+    f.nombre.addEventListener("input", () => { auto = false; });
+  }
+
+  // Enter en una cédula no manda el formulario (no se guarda ni se emite nada a medias): pasa al campo siguiente
+  document.addEventListener("keydown", (e) => {
+    const c = e.target;
+    if (e.key !== "Enter" || c?.name !== "identificacion" || !c.form) return;
+    e.preventDefault();
+    const sig = [c.form.nombre, c.form.correo, c.form.telefono].find((x) => x && !x.value.trim()) || c.form.nombre;
+    sig?.focus();
+  });
 
   // ---------- datos del cliente para la factura ----------
   const RE_ID = { fisica: /^[1-9][0-9]{8}$/, juridica: /^[0-9]{10}$/, dimex: /^[0-9]{11,12}$/, nite: /^[0-9]{10}$/ };
@@ -5935,7 +5976,8 @@
     for (const k of ["id", "nombre", "tipo_id", "identificacion", "telefono", "correo", "contacto", "dias_credito", "nota"]) f.elements[k].value = p?.[k] ?? "";
     f.activo.checked = p ? !!p.activo : true;
     $("#provMsg").textContent = ""; $("#provMsg").className = "msg";
-    $("#dlgProveedor").showModal(); f.nombre.focus();
+    $("#provBusca").textContent = ""; $("#provBusca").className = "ayuda recep-busca";
+    $("#dlgProveedor").showModal(); (p ? f.nombre : f.identificacion).focus();
   }
   // ---------- compras a un proveedor (v39) ----------
   const PH = { prov: null, datos: null, vista: "facturas" };
@@ -6371,6 +6413,7 @@
     const h = e.target.closest("[data-prov-hist]"); if (h) return abrirHistProv(Number(h.dataset.provHist));
     const b = e.target.closest("[data-prov-editar]"); if (b) abrirProveedor(PROVS.find((p) => p.id === Number(b.dataset.provEditar)));
   });
+  buscarCedulaAlEscribir($("#formProveedor"), $("#provBusca"), { fisica: "01", juridica: "02", dimex: "03", nite: "04" });
   $("#formProveedor").addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = e.currentTarget, msg = $("#provMsg"), id = Number(f.id.value) || null;
