@@ -1495,6 +1495,34 @@
     if (!data?.ok) throw new Error(data?.error || "No se pudo completar.");
     return data;
   }
+  // ojito para ver lo que se escribe en cualquier contraseña, PIN o código (al entrar y en el panel)
+  const OJO = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+  const OJO_NO = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.9 10.9 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.2M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7a10.5 10.5 0 0 0 5.4-1.5"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
+  function ponerOjito(inp) {
+    if (inp.dataset.ojito) return;
+    inp.dataset.ojito = "1";
+    const caja = document.createElement("span");
+    caja.className = "con-ojito";
+    inp.parentNode.insertBefore(caja, inp);
+    caja.appendChild(inp);
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "ojito"; b.innerHTML = OJO; b.tabIndex = -1;
+    b.setAttribute("aria-label", "Mostrar lo escrito"); b.setAttribute("aria-pressed", "false");
+    b.addEventListener("click", () => {
+      const ver = inp.type === "password";
+      inp.type = ver ? "text" : "password";
+      b.innerHTML = ver ? OJO_NO : OJO;
+      b.setAttribute("aria-label", ver ? "Ocultar lo escrito" : "Mostrar lo escrito");
+      b.setAttribute("aria-pressed", String(ver));
+      inp.focus();
+    });
+    caja.appendChild(b);
+    // al cerrar el diálogo o mandar el formulario vuelve a quedar oculto
+    inp.form?.addEventListener("submit", () => { if (inp.type === "text") b.click(); });
+    inp.closest("dialog")?.addEventListener("close", () => { if (inp.type === "text") { inp.type = "password"; b.innerHTML = OJO; b.setAttribute("aria-pressed", "false"); } });
+  }
+  document.querySelectorAll('input[type="password"]').forEach(ponerOjito);
+
   function msgUsu(t, error = false) { const m = $("#usuMsg"); m.className = error ? "msg msg--error" : "msg"; m.textContent = t; }
   $("#listaUsuarios").addEventListener("click", async (e) => {
     const li = e.target.closest("[data-uid]");

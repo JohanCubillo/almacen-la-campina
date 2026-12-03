@@ -852,3 +852,10 @@ dl.atajos kbd { font: 700 .85rem/1 ui-monospace, monospace; padding: .25em .5em;
 .cod-aut__num { font-size: 1.15em; letter-spacing: .15em; margin: 0 .4em; }
 .cod-aut__cambiar { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
 .cod-aut__cambiar input { max-width: 14rem; }
+
+/* ojito para ver la contraseña */
+.con-ojito { position: relative; display: block; }
+.con-ojito > input { width: 100%; padding-right: 2.9rem; }
+.ojito { position: absolute; right: .35rem; top: 50%; transform: translateY(-50%); width: 2.3rem; height: 2.3rem; display: grid; place-items: center;
+  border: 0; background: transparent; color: #555; border-radius: 6px; cursor: pointer; padding: 0; }
+.ojito:hover, .ojito:focus-visible { background: #eee; color: #000; }
