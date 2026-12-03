@@ -603,3 +603,45 @@ html.bloqueo { overflow: hidden; }
 /* ver más productos */
 .ver-mas { display: flex; justify-content: center; margin-top: 1.5rem; }
 .ver-mas .btn[hidden] { display: none; }
+
+/* ---------- vitrina: slider de productos ---------- */
+.vit { grid-column: 1 / -1; position: relative; }
+.vit__pista { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: smooth; border-radius: 20px; scrollbar-width: none; border: 1px solid var(--borde, #DEDEDA); }
+.vit__pista::-webkit-scrollbar { display: none; }
+.vit__pista:focus-visible { outline: 3px solid var(--cinta); outline-offset: 3px; }
+.vit__slide { flex: 0 0 100%; scroll-snap-align: start; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); min-height: 340px; background: var(--negro); color: #fff; }
+.vit__txt { display: flex; flex-direction: column; justify-content: center; gap: .55rem; padding: 2rem 2rem 2.6rem 4.5rem; }
+.vit__cat, .vit__etq { align-self: flex-start; font-size: .85rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--cinta); }
+.vit__etq { background: var(--cinta); color: var(--negro); padding: .2em .7em; border-radius: 99px; }
+.vit__nombre { margin: 0; font-family: var(--cond); font-weight: 800; font-size: clamp(1.8rem, 3.4vw, 2.6rem); line-height: 1.02; }
+.vit__nombre button { all: unset; cursor: pointer; }
+.vit__nombre button:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.vit__nombre button:focus-visible { outline: 3px solid var(--cinta); outline-offset: 3px; }
+.vit__precio { margin: .15rem 0 0; font-weight: 600; }
+.vit__precio b { font-family: var(--cond); font-weight: 800; font-size: clamp(2rem, 3.6vw, 2.8rem); color: var(--cinta); }
+.vit__precio span { opacity: .85; }
+.vit__precio s { opacity: .6; margin-left: .35em; }
+.vit__desc { margin: 0; opacity: .82; max-width: 44ch; font-size: .98rem; }
+.vit__btns { display: flex; flex-wrap: wrap; gap: .55rem; margin-top: .6rem; }
+.vit__btns .btn { background: var(--cinta); color: var(--negro); border-color: var(--cinta); }
+.vit__btns .btn:hover { background: #fff; border-color: #fff; }
+.vit__btns .btn--linea-blanca { background: transparent; color: #fff; border-color: #fff; }
+.vit__btns .btn--linea-blanca:hover { background: #fff; color: var(--negro); }
+.vit__foto { all: unset; position: relative; display: block; background: #fff; cursor: pointer; }
+.vit__foto img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; padding: 1rem; box-sizing: border-box; }
+.vit__flecha { position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; border-radius: 50%; border: 0; display: grid; place-items: center;
+  background: rgba(255, 255, 255, .92); color: var(--negro); font-size: 1.9rem; line-height: 1; cursor: pointer; box-shadow: 0 2px 10px rgba(0, 0, 0, .25); }
+.vit__flecha:hover, .vit__flecha:focus-visible { background: var(--cinta); }
+.vit__flecha--ant { left: .6rem; }
+.vit__flecha--sig { right: .6rem; }
+.vit__puntos { position: absolute; left: 4.5rem; bottom: 1rem; display: flex; gap: .45rem; }
+.vit__puntos button { width: 10px; height: 10px; padding: 0; border-radius: 99px; border: 0; background: rgba(255, 255, 255, .45); cursor: pointer; transition: width .2s, background-color .2s; }
+.vit__puntos button[aria-current] { width: 26px; background: var(--cinta); }
+@media (max-width: 720px) {
+  .vit__slide { grid-template-columns: 1fr; grid-template-rows: 230px auto; min-height: 0; }
+  .vit__foto { grid-row: 1; }
+  .vit__txt { grid-row: 2; padding: 1.25rem 1.25rem 2.4rem; }
+  .vit__flecha { top: 115px; width: 38px; height: 38px; font-size: 1.6rem; }
+  .vit__puntos { left: 1.25rem; bottom: .9rem; }
+}
+@media (prefers-reduced-motion: reduce) { .vit__pista { scroll-behavior: auto; } }
