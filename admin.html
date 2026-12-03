@@ -936,12 +936,9 @@
         <summary>Datos del cliente</summary>
         <form id="formCliente" class="registrar__form" novalidate>
           <input type="hidden" name="id" />
-          <div class="dos">
-            <label>Nombre o razón social<input name="nombre" maxlength="100" required /></label>
-            <label>Teléfono<input name="telefono" inputmode="tel" maxlength="20" /></label>
-          </div>
           <div class="tres">
-            <label>Identificación
+            <label>Cédula<input name="identificacion" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="Escríbala y se busca en Hacienda" /></label>
+            <label>Tipo
               <select name="tipo_id">
                 <option value="">Sin cédula</option>
                 <option value="fisica">Cédula física</option>
@@ -949,10 +946,13 @@
                 <option value="dimex">DIMEX</option>
                 <option value="nite">NITE</option>
               </select></label>
-            <label>Número<input name="identificacion" inputmode="numeric" maxlength="12" autocomplete="off" /></label>
-            <label>Correo<input name="correo" type="email" maxlength="120" /></label>
+            <label>Teléfono<input name="telefono" inputmode="tel" maxlength="20" /></label>
           </div>
           <p class="ayuda recep-busca" id="cliBusca" aria-live="polite"></p>
+          <div class="dos">
+            <label>Nombre o razón social<input name="nombre" maxlength="100" required /></label>
+            <label>Correo<input name="correo" type="email" maxlength="120" /></label>
+          </div>
           <label id="cliActLbl" hidden>Actividad económica (sale en sus facturas)
             <select name="actividad"><option value="">Sin actividad</option></select></label>
           <div class="tres">
@@ -1178,11 +1178,12 @@
     <form id="formProveedor" class="dlg__form" novalidate>
       <h2 id="provTitulo">Proveedor</h2>
       <input type="hidden" name="id" />
-      <label>Nombre<input name="nombre" maxlength="100" required autocomplete="off" /></label>
       <div class="dos">
+        <label>Cédula<input name="identificacion" inputmode="numeric" maxlength="15" autocomplete="off" placeholder="Escríbala y se busca en Hacienda" /></label>
         <label>Tipo de cédula<select name="tipo_id"><option value="">—</option><option value="02">Jurídica</option><option value="01">Física</option><option value="03">DIMEX</option><option value="04">NITE</option></select></label>
-        <label>Cédula<input name="identificacion" inputmode="numeric" maxlength="15" autocomplete="off" /></label>
       </div>
+      <p class="ayuda recep-busca" id="provBusca" aria-live="polite"></p>
+      <label>Nombre<input name="nombre" maxlength="100" required autocomplete="off" /></label>
       <div class="dos">
         <label>Teléfono<input name="telefono" maxlength="30" /></label>
         <label>Correo<input name="correo" type="email" maxlength="160" /></label>
@@ -1448,16 +1449,17 @@
       <details class="registrar" id="boxSaldoManual">
         <summary>Agregar un saldo a mano</summary>
         <form id="formSaldoManual" class="registrar__form" novalidate>
+          <div class="tres">
+            <label>Cédula<input name="identificacion" inputmode="numeric" maxlength="15" autocomplete="off" placeholder="Escríbala y se busca" /></label>
+            <label>Teléfono<input name="telefono" inputmode="tel" maxlength="20" autocomplete="off" /></label>
+            <label>Documento o factura<input name="documento" maxlength="40" autocomplete="off" placeholder="Opcional" /></label>
+          </div>
+          <p class="ayuda recep-busca" id="saldoBusca" aria-live="polite"></p>
           <div class="buscar-item">
             <label>Cliente<input name="nombre" maxlength="80" autocomplete="off" placeholder="Nombre (si ya es cliente de crédito, escójalo de la lista)" /></label>
             <ul id="saldoCliRes" class="buscar-item__res" hidden></ul>
           </div>
           <p class="ayuda" id="saldoCliElegido" hidden></p>
-          <div class="tres">
-            <label>Cédula<input name="identificacion" inputmode="numeric" maxlength="15" autocomplete="off" /></label>
-            <label>Teléfono<input name="telefono" inputmode="tel" maxlength="20" autocomplete="off" /></label>
-            <label>Documento o factura<input name="documento" maxlength="40" autocomplete="off" placeholder="Opcional" /></label>
-          </div>
           <div class="tres">
             <label>Saldo que debe ₡<input name="monto" type="number" min="1" step="0.01" inputmode="decimal" /></label>
             <label>Fecha de la factura<input name="fecha" type="date" /></label>
@@ -1650,15 +1652,16 @@
         <button type="button" class="btn btn--sm btn--linea" id="btnNuevaFactura">El cliente pide factura</button>
         <form id="formFactura" class="tarjeta registrar__form" novalidate hidden>
           <div class="dos">
-            <label>Identificación
+            <label>Cédula<input name="identificacion" inputmode="numeric" maxlength="20" autocomplete="off" placeholder="Escríbala y se busca en Hacienda" /></label>
+            <label>Tipo
               <select name="tipo_id">
                 <option value="fisica">Cédula física</option>
                 <option value="juridica">Cédula jurídica</option>
                 <option value="dimex">DIMEX</option>
                 <option value="nite">NITE</option>
               </select></label>
-            <label>Número<input name="identificacion" inputmode="numeric" maxlength="20" autocomplete="off" /></label>
           </div>
+          <p class="ayuda recep-busca" id="facBusca" aria-live="polite"></p>
           <div class="dos">
             <label>Nombre o razón social<input name="nombre" maxlength="100" autocomplete="off" /></label>
             <label>Correo<input name="correo" type="email" maxlength="120" autocomplete="off" /></label>
@@ -1712,7 +1715,7 @@
       <h2 id="recepTit">Datos para la factura</h2>
       <p class="ayuda">Los pide Hacienda. Escriba la cédula: si el cliente está inscrito, el nombre se llena solo.</p>
       <div class="dos">
-        <label>Número de cédula<input name="identificacion" inputmode="numeric" maxlength="14" autocomplete="off" /></label>
+        <label>Número de cédula<input name="identificacion" inputmode="numeric" maxlength="14" autocomplete="off" placeholder="Escríbala y se busca en Hacienda" /></label>
         <label>Tipo
           <select name="tipo_id">
             <option value="fisica">Cédula física</option>
