@@ -279,52 +279,59 @@
   }
 
   // Dos tarjetas grandes arriba, armadas con lo que hay en el catálogo
+  // ---------- vitrina: slider de productos (uno por vez, con su foto y SU precio) ----------
+  // primero las ofertas, después los destacados y los demás con foto y precio
+  let vitrinaTimer = 0, vitrinaN = 0;
   function pintarPromos() {
-    const cats = catsConProductos();
-    const elegir = (re, usadas) => cats.find((c) => !usadas.includes(c.id) && re.test(norm(c.nombre))) || cats.find((c) => !usadas.includes(c.id));
-    const usadas = [];
-    const ofertas = S.productos.filter(ofertaVigente).sort((a, b) => (b.precio - b.precio_oferta) / (b.precio || 1) - (a.precio - a.precio_oferta) / (a.precio || 1));
-    let tarjetaOferta = "";
-    if (ofertas.length) {
-      const o = ofertas[0], conFoto = ofertas.find((x) => x.imagen_url);
-      const fin = ofertas.map((x) => String(x.oferta_hasta)).sort()[0];
-      tarjetaOferta = `<article class="promo promo--oscura">
-        <div class="promo__txt">
-          <h3>${ofertas.length === 1 ? "Oferta" : "Ofertas"} de la semana</h3>
-          <p class="promo__sub">${U.esc(o.nombre.split(/[(,]/)[0].trim())}${ofertas.length > 1 ? ` y ${ofertas.length - 1} más` : ""}. Hasta el ${U.esc(fechaCorta(fin))}.</p>
-          <p class="promo__precio">${o.precio ? `Antes ${U.esc(U.colones(o.precio))}, ahora ` : "Ahora "}<b>${U.esc(U.colones(o.precio_oferta))}</b></p>
-          <button type="button" class="btn btn--sm" data-rango-promo="o">Ver ${ofertas.length === 1 ? "la oferta" : "las " + ofertas.length + " ofertas"}</button>
+    const caja = $("#promos");
+    const conFoto = S.productos.filter((p) => p.imagen_url && precioDe(p) > 0 && !p.agotado);
+    const orden = (p) => (ofertaVigente(p) ? 0 : p.destacado === true ? 1 : 2);
+    const lista = conFoto.sort((a, b) => orden(a) - orden(b) || precioDe(b) - precioDe(a)).slice(0, 10);
+    clearInterval(vitrinaTimer);
+    if (!lista.length) { caja.innerHTML = ""; caja.hidden = true; return; }
+    const it = (p) => {
+      const of = ofertaVigente(p), cat = catDe(p.categoria_id).nombre || "";
+      return `<article class="vit__slide" role="group" aria-roledescription="diapositiva" aria-label="${U.esc(p.nombre)}">
+        <div class="vit__txt">
+          ${of ? `<span class="vit__etq">Oferta hasta el ${U.esc(fechaCorta(p.oferta_hasta))}</span>` : cat ? `<span class="vit__cat">${U.esc(cat)}</span>` : ""}
+          <h3 class="vit__nombre"><button type="button" data-ficha="${p.id}">${U.esc(p.nombre)}</button></h3>
+          <p class="vit__precio"><b>${U.esc(U.colones(precioDe(p)))}</b>${p.unidad ? ` <span>por ${U.esc(p.unidad)}</span>` : ""}${of && p.precio ? ` <s>${U.esc(U.colones(p.precio))}</s>` : ""}</p>
+          ${p.descripcion ? `<p class="vit__desc">${U.esc(String(p.descripcion).slice(0, 140))}</p>` : ""}
+          <div class="vit__btns">
+            <button type="button" class="btn btn--sm" data-add="${p.id}">Agregar al carrito</button>
+            <button type="button" class="btn btn--sm btn--linea-blanca" data-ficha="${p.id}">Ver detalles</button>
+          </div>
         </div>
-        <div class="promo__foto">${conFoto ? `<img src="${U.esc(fotoDe(conFoto))}" alt="" />` : ""}</div>
+        <button type="button" class="vit__foto" data-ficha="${p.id}" tabindex="-1" aria-hidden="true"><img src="${U.esc(fotoDe(p))}" alt="" loading="lazy" /></button>
       </article>`;
-    }
-    const regexs = ofertas.length ? [/construc/] : [/construc/, /herramienta|electric/];
-    const html = tarjetaOferta + regexs.map((re, j) => {
-      const i = ofertas.length ? 1 : j;
-      const c = elegir(re, usadas);
-      if (!c) return "";
-      usadas.push(c.id);
-      const prods = S.productos.filter((p) => p.categoria_id === c.id);
-      const conFoto = prods.filter((p) => p.imagen_url).sort((a, b) => (b.destacado === true) - (a.destacado === true));
-      // la vitrina: los destacados y los que tienen foto primero; el "Desde" es el más barato de ESOS,
-      // no el de toda la categoría (si no, un tornillo de ₡6 sale como precio de "Herramientas eléctricas")
-      const vitrina = prods.filter((p) => precioDe(p) > 0)
-        .sort((a, b) => (b.destacado === true) - (a.destacado === true) || (!!b.imagen_url) - (!!a.imagen_url)).slice(0, 3);
-      const muestra = vitrina.length ? vitrina : prods.slice(0, 3);
-      const min = vitrina.slice().sort((a, b) => precioDe(a) - precioDe(b))[0];
-      const nombres = muestra.map((p) => p.nombre.split(/[(,]/)[0].trim());
-      return `<article class="promo${i === 0 ? " promo--oscura" : ""}">
-        <div class="promo__txt">
-          <h3>${U.esc(c.nombre)}</h3>
-          <p class="promo__sub">${U.esc(nombres.join(", "))}${prods.length > 3 ? " y más." : "."}</p>
-          ${min ? `<p class="promo__precio">Desde <b>${U.esc(U.colones(precioDe(min)))}</b>${min.unidad ? ` por ${U.esc(min.unidad)}` : ""}</p>` : ""}
-          <button type="button" class="btn btn--sm${i === 0 ? "" : " btn--negro"}" data-cat="${U.esc(c.id)}">Ver ${prods.length} ${prods.length === 1 ? "producto" : "productos"}</button>
-        </div>
-        <div class="promo__foto">${conFoto[0] ? `<img src="${U.esc(fotoDe(conFoto[0]))}" alt="" />` : ""}</div>
-      </article>`;
-    }).join("");
-    $("#promos").innerHTML = html;
-    $("#promos").hidden = !html.trim();
+    };
+    caja.innerHTML = `<div class="vit" aria-roledescription="carrusel" aria-label="Productos destacados">
+        <div class="vit__pista" id="vitPista" tabindex="0">${lista.map(it).join("")}</div>
+        ${lista.length > 1 ? `<button type="button" class="vit__flecha vit__flecha--ant" data-vit="-1" aria-label="Anterior">‹</button>
+        <button type="button" class="vit__flecha vit__flecha--sig" data-vit="1" aria-label="Siguiente">›</button>
+        <div class="vit__puntos" role="tablist">${lista.map((p, i) => `<button type="button" data-vit-ir="${i}" aria-label="Ver ${i + 1} de ${lista.length}"${i === 0 ? ' aria-current="true"' : ""}></button>`).join("")}</div>` : ""}
+      </div>`;
+    caja.hidden = false;
+    vitrinaN = lista.length;
+    const pista = $("#vitPista");
+    pista.addEventListener("scroll", () => {
+      const i = Math.round(pista.scrollLeft / Math.max(1, pista.clientWidth));
+      $$("#promos [data-vit-ir]").forEach((d, j) => d.toggleAttribute("aria-current", j === i));
+    }, { passive: true });
+    // pasa sola cada 6 s (no si la persona prefiere menos movimiento, ni mientras la toca o la mira con el mouse)
+    const quieto = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    let pausa = false;
+    ["mouseenter", "focusin", "touchstart"].forEach((ev) => caja.addEventListener(ev, () => (pausa = true), { passive: true }));
+    ["mouseleave", "focusout"].forEach((ev) => caja.addEventListener(ev, () => (pausa = false)));
+    if (!quieto && vitrinaN > 1) vitrinaTimer = setInterval(() => { if (!pausa && !document.hidden) moverVitrina(1, true); }, 6000);
+  }
+  function moverVitrina(d, vuelta = false) {
+    const pista = $("#vitPista"); if (!pista) return;
+    const i = Math.round(pista.scrollLeft / Math.max(1, pista.clientWidth));
+    let j = i + d;
+    if (j >= vitrinaN) j = vuelta || d > 0 ? 0 : vitrinaN - 1;
+    if (j < 0) j = vitrinaN - 1;
+    pista.scrollTo({ left: j * pista.clientWidth, behavior: "smooth" });
   }
 
   const RANGOS = {
@@ -985,8 +992,17 @@
     $("#promos").addEventListener("click", (e) => {
       const b = e.target.closest("button");
       if (!b) return;
-      if (b.dataset.rangoPromo) { S.rango = b.dataset.rangoPromo; S.cat = ""; S.q = ""; $("#q").value = ""; pintarProductos(); irAlCatalogo(); }
+      if (b.dataset.vit) moverVitrina(Number(b.dataset.vit));
+      else if (b.dataset.vitIr) { const pista = $("#vitPista"); pista?.scrollTo({ left: Number(b.dataset.vitIr) * pista.clientWidth, behavior: "smooth" }); }
+      else if (b.dataset.add) { const p = S.productos.find((x) => x.id === Number(b.dataset.add)); if (p) agregar(p); }
+      else if (b.dataset.ficha) abrirFicha(Number(b.dataset.ficha));
+      else if (b.dataset.rangoPromo) { S.rango = b.dataset.rangoPromo; S.cat = ""; S.q = ""; $("#q").value = ""; pintarProductos(); irAlCatalogo(); }
       else if (b.dataset.cat) ponerCategoria(b.dataset.cat, true);
+    });
+    $("#promos").addEventListener("keydown", (e) => {
+      if (e.target.id !== "vitPista") return;
+      if (e.key === "ArrowRight") { e.preventDefault(); moverVitrina(1); }
+      if (e.key === "ArrowLeft") { e.preventDefault(); moverVitrina(-1); }
     });
 
     // calculadora
