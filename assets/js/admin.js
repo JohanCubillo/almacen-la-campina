@@ -119,6 +119,8 @@
   let COBRO_ADMIN = false; // el interruptor está encendido
   let V43 = false;         // personal con código, caja que cobra y autorizaciones (v43_personal_caja.sql)
   let MODO_COBRO = "todos"; // v43: todos | admin | caja
+  let AUT_DESC_HASTA = 0;
+  let COD_DESC = null;     // v45: el código con que se autorizó el descuento (va con las ventas hechas sin internet)  // v45: hasta cuándo vale el código de quien autorizó descuentos (en la base, 30 min por usuario)
   let PERSONAL = null;     // v43: { sal, lista: [{ id, nombre, pin, vende, cobra, autoriza }] } para revisar el código sin internet
   let V28 = false;         // descuento máximo en la venta (v28_margen_precios.sql)
   let DESC_MAX = 15;       // % que se puede bajar un precio en la venta (con permiso de precios)
@@ -1655,7 +1657,7 @@
   // (si todavía no hay nadie en Personal no se pide: así no se traba la venta)
   const pideCodigos = () => V43 && ajustesCache.codigo_personal === "si" && (!PERSONAL || (PERSONAL.lista || []).length > 0);
   const pideAutorizar = (que) => V43 && !esAdministradorReal() && String(ajustesCache.autorizar || "").split(",").includes(que);
-  const QUE_AUT = { nc: "la nota de crédito", credito: "la venta a crédito", estado_cuenta: "el estado de cuenta" };
+  const QUE_AUT = { nc: "la nota de crédito", credito: "la venta a crédito", estado_cuenta: "el estado de cuenta", descuento: "el descuento" };
   async function cargarPersonalLocal() {
     if (!V43 || !enLinea()) return;
     try {
@@ -1683,6 +1685,10 @@
     if (lf.hasta > Date.now()) return `Demasiados intentos. Espere ${Math.ceil((lf.hasta - Date.now()) / 60000)} min.`;
     if (!PERSONAL?.sal || !Array.isArray(PERSONAL.lista)) return "Sin internet no se pueden revisar los códigos en esta compu (entre una vez con internet).";
     const h = await hashPin(codigo, PERSONAL.sal), r = PERSONAL.lista.find((x) => x.pin === h);
+    if (para === "autoriza" && PERSONAL.codigo_aut && h === PERSONAL.codigo_aut) {     // v45: el código del almacén
+      ponerLS("lc_cod_fallos", { n: 0, hasta: 0 });
+      return { id: null, nombre: "código del almacén", autoriza: true };
+    }
     if (r) {
       ponerLS("lc_cod_fallos", { n: 0, hasta: 0 });
       if (!r[para]) return `${r.nombre} ${para === "vende" ? "no está habilitado para vender" : para === "cobra" ? "no está habilitado para cobrar" : "no puede autorizar esto"}.`;
@@ -1698,9 +1704,9 @@
     return new Promise((res) => {
       const dl = $("#dlgCodigo"), f = $("#formCodigo"), msg = $("#codigoMsg"), btn = $("#btnCodigoSi");
       f.reset(); msg.textContent = "";
-      $("#codigoTit").textContent = titulo || (para === "autoriza" ? "Necesita autorización" : "Su código");
+      $("#codigoTit").textContent = titulo || (para === "autoriza" ? "Código de autorización" : "Su código");
       $("#codigoTxt").textContent = texto || (para === "vende" ? "Quien hizo la venta escribe su código."
-        : para === "cobra" ? "Quien cobra escribe su código." : `Para ${QUE_AUT[que] || "seguir"}, alguien que autoriza escribe su código.`);
+        : para === "cobra" ? "Quien cobra escribe su código." : `Para ${QUE_AUT[que] || "seguir"} hace falta el código de autorización.`);
       btn.textContent = boton || "Seguir";
       let listo = false;
       const fin = (v) => { if (listo) return; listo = true; dl.close(); res(v); };
@@ -1711,6 +1717,7 @@
         btn.disabled = true; msg.textContent = "";
         try {
           const r = await revisarCodigo(c, para, que, detalle);
+          if (typeof r === "object" && para === "autoriza" && que === "descuento") COD_DESC = { codigo: c, hasta: Date.now() + 28 * 60000 };
           if (typeof r === "object") return fin(r);
           msg.textContent = r; f.codigo.value = ""; f.codigo.focus();
         } finally { btn.disabled = false; }
@@ -1722,11 +1729,12 @@
     });
   }
   // true si puede seguir (no hace falta, o alguien que autoriza puso su código)
+  const autorizado_ = (que, detalle) => autorizado(que, detalle);
   async function autorizado(que, detalle) {
     if (!pideAutorizar(que)) return true;
-    if (PERSONAL && !(PERSONAL.lista || []).some((x) => x.autoriza)) { toast(`Para ${QUE_AUT[que]} hace falta la autorización de alguien, pero nadie en Personal tiene marcado “Autoriza”. Pídale al administrador.`, true); return false; }
+    if (PERSONAL && !PERSONAL.codigo_aut && !(PERSONAL.lista || []).some((x) => x.autoriza)) { toast(`Para ${QUE_AUT[que]} hace falta la autorización de alguien, pero todavía no hay código de autorización. Pídale al administrador.`, true); return false; }
     const r = await pedirCodigo("autoriza", { que, detalle });
-    if (r) toast(`Autorizó ${r.nombre}.`);
+    if (r) toast(r.id ? `Autorizó ${r.nombre}.` : "Autorizado.");
     return !!r;
   }
   // anota quién vendió / cobró en la venta; sin internet queda en la lista de pendientes
@@ -1744,6 +1752,27 @@
     acciones.agregar("atendio", datos, { venta: ref, desc });
     pintarBandaRed();
   }
+
+  // ---------- v45: código de autorización del almacén (solo el administrador lo ve y lo cambia) ----------
+  $("#btnCodAutVer").addEventListener("click", async () => {
+    const b = $("#btnCodAutVer"), v = $("#codAutVer");
+    if (b.textContent === "Ocultar") { v.textContent = "••••••"; b.textContent = "Ver"; return; }
+    const { data, error } = await db.rpc("codigo_autorizacion_ver");
+    if (error) { $("#codAutMsg").className = "msg msg--error"; $("#codAutMsg").textContent = errTxt(error); return; }
+    v.textContent = data?.codigo || "—"; b.textContent = "Ocultar";
+  });
+  $("#btnCodAutCambiar").addEventListener("click", async () => {
+    const nuevo = $("#codAutNuevo").value.trim(), msg = $("#codAutMsg");
+    msg.className = "msg msg--error";
+    if (nuevo && !/^[0-9]{4,6}$/.test(nuevo)) { msg.textContent = "El código son de 4 a 6 números (o déjelo vacío para uno nuevo al azar)."; return; }
+    if (!await preguntar(nuevo ? `El código de autorización pasa a ser ${nuevo}. El de antes deja de servir.` : "Se hace un código nuevo al azar. El de antes deja de servir.", { titulo: "¿Cambiar el código?", si: "Cambiar" })) return;
+    const { data, error } = await db.rpc("codigo_autorizacion_poner", { p_codigo: nuevo || null });
+    if (error) { msg.textContent = errTxt(error); return; }
+    $("#codAutNuevo").value = "";
+    $("#codAutVer").textContent = data.codigo; $("#btnCodAutVer").textContent = "Ocultar";
+    msg.className = "msg"; msg.textContent = `Listo: el código nuevo es ${data.codigo}.`;
+    cargarPersonalLocal();
+  });
 
   // ---------- Personal (Datos del negocio, solo el administrador) ----------
   let personalAdm = [];
@@ -1847,7 +1876,7 @@
     plazo_dias: "Plazo (días)", rol: "Rol", valor: "Valor", envio: "Envío", costo_envio: "Envío", nota: "Nota", credito: "A crédito",
     vence: "Vence", entrega: "Entrega", direccion: "Dirección", identificacion: "Identificación", correo: "Correo",
     telegram_token: "Token de Telegram", telegram_chat: "Chat de Telegram", motivo: "Motivo", proveedor: "Proveedor", documento: "Documento",
-    vendedor: "Vendedor", cajero: "Cajero", en_caja: "En caja", vende: "Vende", cobra: "Cobra", autoriza: "Autoriza", pin: "Código",
+    vendedor: "Vendedor", cajero: "Cajero", en_caja: "En caja", desc_autorizado: "Descuento autorizado", vende: "Vende", cobra: "Cobra", autoriza: "Autoriza", pin: "Código",
     modo: "Quién cobra", solo_admin: "Solo el administrador cobra", tipo: "Tipo", ambiente: "Ambiente", situacion: "Situación"
   };
   const DINERO_BIT = /^(precio|precio_oferta|precio_unit|monto|total|costo|costo_envio|envio|limite|saldo|fondo|subtotal|contado|esperado|diferencia|total_costo|costo_unit)$/;
@@ -2533,6 +2562,8 @@
     const rec = viejo
       ? { ...viejo, error: null, venta: { ...resto, ...d, items, ...condLocal() } }
       : { id: V.uuid || crypto.randomUUID(), temp: numTemporal(), venta: { ...d, fecha: new Date().toISOString(), items, pagos: [], ...condLocal() } };
+    // v45: precios rebajados con el código: la autorización viaja con la venta y se presenta al enviarla
+    if (COD_DESC && COD_DESC.hasta > Date.now() && items.some((i) => precioConLapiz(i) && Number(i.precio_unit) < limitesPrecio(i).base - 0.005)) rec.aut_desc = COD_DESC.codigo;
     if (!cola.guardar(rec)) { $("#ventaMsg").textContent = "No hay espacio en esta compu para guardar la venta."; return false; }
     if (!viejo && V.vendedor) anotarAtendio({ uuid: rec.id, temp: rec.temp }, "vende", V.vendedor);     // v43
     toast(enLinea() ? "Venta guardada en esta compu. Se enviará en un momento." : "Sin internet: venta guardada en esta compu. Se enviará sola cuando vuelva la conexión.");
@@ -2553,6 +2584,9 @@
       for (const rec of l) {
         if (V && V.local === rec.id && V.dirty) continue;          // la está editando: se manda después
         let r;
+        if (rec.aut_desc) {           // v45: primero la autorización del descuento que se dio sin internet
+          try { await conTiempo(db.rpc("autorizar", { p_codigo: rec.aut_desc, p_que: "descuento", p_detalle: `Venta sin internet ${rec.temp || ""}`.trim() }), 12000); } catch { /* si no pasa, la venta dice por qué */ }
+        }
         try { r = await conTiempo(db.rpc("registrar_venta_sin_internet", { p_id: rec.id, p_venta: { ...rec.venta, sin_internet: true } }), 20000); } catch (e) { r = { error: e }; }
         if (r.error && U.esErrorRed(r.error)) { sinSenal(r.error); break; }
         if (r.error && r.error.code === "PGRST202") {
@@ -3044,24 +3078,30 @@
   const precioConLapiz = (i) => !!i.producto_id && precioCatalogo(i.producto_id) != null;
   let precioN = null;
   // lo que le toca a este renglón sin rebajas a mano (oferta, precio del cliente, exoneración) y lo más bajo permitido
-  function limitesPrecio(it) {
+  function limitesPrecio(it, conAut = false) {
     const prod = prodDe(it.producto_id), base = r2(precioVenta(prod, precioCatalogo(it.producto_id)));
     const pct = V28 ? DESC_MAX : 0;
     let minimo = puede("precios") ? r2(base * (1 - pct / 100)) : base;
     // v31: al bajarlo, nunca por debajo del costo (con exoneración el costo baja igual que el precio).
     // A su precio normal siempre se vende, aunque el costo esté más alto.
     const costo = V31 && Number(prod?.costo) > 0 ? r2(precioConExo(prod, Number(prod.costo))) : null;
+    // v45: descuentos con el código de autorización (se pide cada vez): sin él no se baja; con él, hasta el costo
+    const conCodigo = pideAutorizar("descuento");
+    const autorizado = conCodigo && conAut;
+    if (conCodigo) minimo = autorizado ? (costo != null ? Math.min(costo, base) : 0.01) : base;
     const porCosto = costo != null && Math.min(costo, base) > minimo;
     if (porCosto) minimo = Math.min(costo, base);
-    return { base, pct, minimo, costo, porCosto };
+    return { base, pct, minimo, costo, porCosto, conCodigo, autorizado };
   }
   function abrirPrecio(n) {
     const it = V.items[n]; if (!it) return;
     precioN = n;
-    const { base, pct, minimo, costo, porCosto } = limitesPrecio(it), admin = esAdministradorReal();
+    const { base, pct, minimo, costo, porCosto, conCodigo, autorizado } = limitesPrecio(it), admin = esAdministradorReal();
     $("#precioProd").textContent = it.descripcion;
     $("#precioNuevo").value = it.precio_unit;
-    $("#precioInfo").textContent = `Precio normal ${fmt(base)}.` + (minimo < base - 0.005 ? ` Se puede bajar hasta ${fmt(minimo)}${porCosto ? " (el costo)" : ` (${pct} %)`}.` : " No se puede bajar.")
+    $("#precioInfo").textContent = `Precio normal ${fmt(base)}.`
+      + (conCodigo ? " Para bajarlo hace falta el código de autorización."
+        : minimo < base - 0.005 ? ` Se puede bajar hasta ${fmt(minimo)}${porCosto ? " (el costo)" : conCodigo ? " (autorizado)" : ` (${pct} %)`}.` : " No se puede bajar.")
       + (admin && costo != null ? ` Costo ${fmt(costo)}.` : "")
       + (admin ? " Usted es administrador: puede bajarlo más, con confirmación." : "");
     $("#precioCat").checked = false;
@@ -3077,7 +3117,13 @@
     if (!it) { $("#dlgPrecio").close(); return; }
     const val = r2(Number($("#precioNuevo").value));
     if (!(val > 0)) { msg.textContent = "Escriba el precio."; return; }
-    const { base, pct, minimo, costo, porCosto } = limitesPrecio(it);
+    let { base, pct, minimo, costo, porCosto, conCodigo, autorizado } = limitesPrecio(it);
+    // v45: cada descuento pide el código de autorización (menos al administrador)
+    if (val < base - 0.005 && conCodigo) {
+      if (!(await autorizado_("descuento", `${it.descripcion}: ${fmt(base)} → ${fmt(val)} · ${V.pedido?.codigo || "venta nueva"}`))) return;
+      AUT_DESC_HASTA = Date.now() + 28 * 60000;     // la base lo acepta un rato (lo que tarda en guardar la venta)
+      ({ base, pct, minimo, costo, porCosto } = limitesPrecio(it, true));
+    }
     if (val < minimo - 0.005) {
       if (!esAdministradorReal()) {
         msg.textContent = porCosto ? `No se puede vender por debajo del costo: lo mínimo es ${fmt(minimo)}. Pídale al administrador.`
@@ -3305,6 +3351,16 @@
       const quien = await pedirCodigo("vende", { boton: vaACaja() ? dondeCobra() : "Guardar" });
       if (!quien) return false;
       V.vendedor = quien;
+    }
+    // v45: precios rebajados que todavía no están autorizados en esta venta (el permiso del código venció)
+    if (pideAutorizar("descuento") && (AUT_DESC_HASTA || 0) <= Date.now()) {
+      const ya = V.pedido?.desc_autorizado || {};
+      const bajos = V.items.filter((i) => precioConLapiz(i) && Number(i.precio_unit) < limitesPrecio(i).base - 0.005
+        && !(ya[i.producto_id] != null && Number(i.precio_unit) >= Number(ya[i.producto_id]) - 0.01));
+      if (bajos.length) {
+        if (!(await autorizado_("descuento", `Precios rebajados en ${V.pedido?.codigo || "venta nueva"}: ${bajos.map((i) => i.descripcion).join(", ").slice(0, 80)}`))) return false;
+        AUT_DESC_HASTA = Date.now() + 28 * 60000;
+      }
     }
     if (V.cond === "credito" && (!V.pedido || !V.pedido.credito || V.local) && !V.autCredito && !esPF()) {
       if (!(await autorizado("credito", `Venta a crédito · ${d.cliente_nombre} · ${fmt(actualizarTotal())}`))) return false;
