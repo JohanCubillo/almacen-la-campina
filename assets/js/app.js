@@ -483,10 +483,23 @@
     $("#fichaDesc").hidden = !p.descripcion;
     $("#fichaAcc").innerHTML = controlHTML(p);
     $("#fichaWa").href = U.waLink(waNum(), `¡Hola, ${C.NEGOCIO}! Quisiera consultar por: ${p.nombre}`);
+    $("#fichaCompartir").dataset.id = id;
     const dlg = $("#ficha");
     if (!dlg.open) dlg.showModal();
     try { history.replaceState(null, "", `${location.pathname}${location.search}#p${id}`); } catch { /* */ }
   }
+  // cada producto tiene su página (p/<id>/) con foto, precio y datos para WhatsApp, Facebook e Instagram
+  $("#fichaCompartir").addEventListener("click", async (e) => {
+    const b = e.currentTarget, p = S.productos.find((x) => x.id === Number(b.dataset.id));
+    if (!p) return;
+    const url = `${location.origin}/p/${p.id}/`;
+    if (navigator.share) {
+      try { await navigator.share({ title: p.nombre, text: `${p.nombre} en ${C.NEGOCIO}`, url }); return; }
+      catch (err) { if (err?.name === "AbortError") return; }
+    }
+    try { await navigator.clipboard.writeText(url); toast("Enlace copiado. Péguelo donde lo quiera compartir."); }
+    catch { window.prompt("Copie el enlace:", url); }
+  });
   function cerradaFicha() {
     S.fichaId = null;
     try { if (/^#p\d+$/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search); } catch { /* */ }

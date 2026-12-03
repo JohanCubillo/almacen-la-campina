@@ -1,0 +1,39 @@
+/* Página de un producto (p/<id>/): la que se comparte en WhatsApp, Facebook e Instagram */
+@font-face { font-family: "Barlow"; font-weight: 500; font-style: normal; font-display: swap; src: url("../fonts/barlow-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Barlow"; font-weight: 600; font-style: normal; font-display: swap; src: url("../fonts/barlow-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Barlow"; font-weight: 700; font-style: normal; font-display: swap; src: url("../fonts/barlow-latin-700-normal.woff2") format("woff2"); }
+:root { --negro: #000; --negro-2: #2B2B2B; --texto: #1A1A1A; --gris: #5C5C5C; --borde: #DEDEDA; --fondo-2: #F3F3F1; --cinta: #F2C230; --cinta-2: #FFD54F; --base: "Barlow", system-ui, sans-serif; }
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; font: 500 1.0625rem/1.55 var(--base); color: var(--texto); background: #fff; }
+img { max-width: 100%; display: block; height: auto; }
+a { color: inherit; }
+h1 { font-weight: 700; line-height: 1.15; margin: 0; font-size: clamp(1.5rem, 4vw, 2.1rem); }
+
+.pp-top { border-bottom: 1px solid var(--borde); padding: .75rem 1.25rem; }
+.pp-top img { height: 44px; width: auto; }
+
+.pp { max-width: 1040px; margin: 0 auto; padding: 1.5rem 1.25rem 2.5rem; display: grid; gap: 1.75rem; grid-template-columns: 1fr; }
+@media (min-width: 760px) { .pp { grid-template-columns: 1fr 1fr; align-items: start; padding-top: 2.5rem; } }
+.pp__foto { background: var(--fondo-2); border-radius: 14px; aspect-ratio: 1; display: grid; place-items: center; overflow: hidden; }
+.pp__foto img { width: 100%; height: 100%; object-fit: contain; }
+.pp__foto .pp__sinfoto { width: 40%; height: auto; opacity: .35; }
+.pp__info { display: grid; gap: .75rem; }
+.pp__cat { margin: 0; color: var(--gris); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; font-size: .85rem; }
+.pp__precio { margin: 0; font-size: 1.9rem; font-weight: 700; }
+.pp__precio s { color: var(--gris); font-size: 1.1rem; font-weight: 500; margin-left: .3em; }
+.pp__precio small { font-size: .95rem; color: var(--gris); font-weight: 500; }
+.pp__meta, .pp__nota { margin: 0; color: var(--gris); }
+.pp__desc { margin: .25rem 0 0; white-space: pre-line; }
+.pp__btns { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: .5rem; }
+.pp--fuera { grid-template-columns: 1fr; text-align: center; justify-items: center; padding: 4rem 1.25rem; }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: .5em; min-height: 48px; padding: .6em 1.4em; border: 1.5px solid transparent; border-radius: 99px;
+  font-family: var(--base); font-weight: 700; font-size: 1rem; text-decoration: none; cursor: pointer; transition: background-color .15s, border-color .15s, color .15s; }
+.btn--amarillo { background: var(--cinta); color: var(--negro); border-color: var(--cinta); }
+.btn--amarillo:hover { background: var(--cinta-2); border-color: var(--cinta-2); }
+.btn--linea { background: #fff; border-color: var(--negro); color: var(--negro); }
+.btn--linea:hover { background: var(--negro); color: #fff; }
+
+.pp-pie { border-top: 1px solid var(--borde); background: var(--fondo-2); padding: 1.25rem; text-align: center; font-size: .95rem; color: var(--gris); }
+.pp-pie p { margin: .2rem 0; }

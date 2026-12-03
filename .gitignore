@@ -11,3 +11,4 @@ node_modules/
 
 # programa de escritorio
 escritorio/dist/
+__pycache__/
