@@ -34,3 +34,7 @@
 .r-firma { margin-top: 9mm; border-top: 1px solid #000; padding-top: .5mm; text-align: center; font-size: .88em; break-inside: avoid; }
 .r-anulada { border: 2px solid #000; text-align: center; font-weight: 700; font-size: 1.3em; padding: 1mm; margin: 2mm 0; letter-spacing: .1em; }
 .imprimir[hidden] { display: none; }
+
+/* QR del proveedor del sistema, al final de la factura */
+.r-prov { display: flex; flex-direction: column; align-items: center; gap: .4mm; margin-top: 1mm; text-align: center; }
+.r-qr { width: 22mm; height: 22mm; display: block; }
