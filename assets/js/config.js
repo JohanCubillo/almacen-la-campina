@@ -20,7 +20,15 @@ window.APP_CONFIG = Object.freeze({
   // Los empleados entran con "usuario": por dentro su correo es usuario@DOMINIO_PERSONAL
   // (el mismo valor que en la función "usuarios" de Supabase).
   DOMINIO_PERSONAL: "usuarios.lacampina.local",
-  ZONA_HORARIA: "America/Costa_Rica"
+  ZONA_HORARIA: "America/Costa_Rica",
+
+  // Quien da el sistema de facturación electrónica: sale con un código QR al final de la factura impresa.
+  // ENLACE es lo que abre el QR (WhatsApp, página o perfil). Si queda vacío, no se imprime.
+  PROVEEDOR: Object.freeze({
+    NOMBRE: "Johan Cubillo",
+    TEXTO: "Sistema de facturación electrónica",
+    ENLACE: "https://github.com/JohanCubillo"
+  })
 });
 
 // Cada llamada a Supabase tiene un tiempo límite. Cuando la compu dice que tiene red (el router está

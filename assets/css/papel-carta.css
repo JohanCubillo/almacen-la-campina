@@ -2,3 +2,4 @@
 @page { size: letter; margin: 15mm; }
 .recibo { width: auto; max-width: 150mm; margin: 0 auto; font-size: 13px; }
 .recibo .r-logo { width: 22mm; height: 22mm; }
+.recibo .r-qr { width: 26mm; height: 26mm; }

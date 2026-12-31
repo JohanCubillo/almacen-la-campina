@@ -8286,7 +8286,19 @@
       <div class="r-lin"></div>
       ${pie ? `<div class="r-centro r-peq">${pie}</div>` : ""}
       <div class="r-centro"><b>¡Gracias por su compra!</b></div>
-      <div class="r-centro r-peq">Impreso ${fechaCR(new Date().toISOString(), { dateStyle: "short", timeStyle: "short" })}</div>`;
+      <div class="r-centro r-peq">Impreso ${fechaCR(new Date().toISOString(), { dateStyle: "short", timeStyle: "short" })}</div>
+      ${feDocs.length || valeFactura ? qrProveedor() : ""}`;
+  }
+
+  // al final de la factura: QR de quien da el sistema de facturación electrónica (config.js → PROVEEDOR)
+  function qrProveedor() {
+    const pv = C.PROVEEDOR;
+    if (!pv || !pv.ENLACE || !window.QR) return "";
+    let qr = "";
+    try { qr = window.QR.svg(pv.ENLACE, { clase: "r-qr", borde: 2 }); } catch { return ""; }
+    return `<div class="r-lin"></div><div class="r-prov">${qr}
+        <span class="r-peq">${U.esc(pv.TEXTO || "Facturación electrónica")}</span>
+        <b class="r-peq">${U.esc(pv.NOMBRE || "")}</b></div>`;
   }
 
   // espera a que cargue el estilo del papel y el logo antes de mandar a imprimir
