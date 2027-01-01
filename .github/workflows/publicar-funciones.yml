@@ -1,4 +1,4 @@
-# Publica las funciones de Supabase (facturar, usuarios, copia) tal como están en el repositorio.
+# Publica las funciones de Supabase (facturar, usuarios, copia, asistente) tal como están en el repositorio.
 # Solo a mano: Actions → "Publicar funciones de Supabase" → Run workflow → escoger cuál.
 # Necesita el secreto SUPABASE_ACCESS_TOKEN (Supabase → Account → Access Tokens).
 # Los secretos de Hacienda y de Resend NO pasan por aquí: siguen en Supabase.
@@ -10,7 +10,7 @@ on:
       funcion:
         description: "Qué función publicar"
         type: choice
-        options: [facturar, usuarios, copia, todas]
+        options: [facturar, usuarios, copia, asistente, todas]
         default: facturar
 
 permissions:
@@ -41,13 +41,14 @@ jobs:
         run: |
           set -euo pipefail
           case "${{ inputs.funcion }}" in
-            "todas") LISTA="facturar usuarios copia" ;;
+            "todas") LISTA="facturar usuarios copia asistente" ;;
             *) LISTA="${{ inputs.funcion }}" ;;
           esac
           for f in $LISTA; do
             echo "Publicando $f…"
             # --yes: sin esto la CLI pide confirmar y en Actions no hay quien conteste
             # "copia" la llama la compu servidor sin sesión (se identifica con su llave): sin verificar JWT
-            EXTRA=""; [ "$f" = "copia" ] && EXTRA="--no-verify-jwt"
+            # "asistente" (conector de Claude/ChatGPT) revisa la sesión él mismo: el asistente tiene que poder preguntar cómo entrar antes de tener sesión
+            EXTRA=""; { [ "$f" = "copia" ] || [ "$f" = "asistente" ]; } && EXTRA="--no-verify-jwt"
             npx --yes supabase@latest functions deploy "$f" --project-ref "$PROYECTO" --use-api --yes $EXTRA
           done

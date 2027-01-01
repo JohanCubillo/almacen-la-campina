@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="es-CR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.supabase.co; frame-src 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; upgrade-insecure-requests" />
+  <meta name="referrer" content="no-referrer" />
+  <meta name="robots" content="noindex, nofollow, noarchive" />
+  <title>Conectar el asistente · Almacén La Campiña</title>
+  <link rel="icon" href="../../assets/img/icono-192.png" />
+  <link rel="stylesheet" href="../../assets/css/styles.css" />
+  <link rel="stylesheet" href="../../assets/css/admin.css" />
+</head>
+<body class="adm">
+  <!-- Supabase Auth manda aquí a quien conecta un asistente (Claude, ChatGPT) al panel: entra con su usuario y lo permite. -->
+  <section class="acceso" id="cCargando">
+    <div class="acceso__caja"><img src="../../assets/img/logo-nav.png" alt="Almacén La Campiña" width="254" height="64" /><p>Un momento…</p></div>
+  </section>
+
+  <section class="acceso" id="cEntrar" hidden>
+    <form class="acceso__caja" id="formEntrar">
+      <img src="../../assets/img/logo-nav.png" alt="Almacén La Campiña" width="254" height="64" />
+      <h1>Conectar el asistente</h1>
+      <p class="ayuda">Entre con su usuario del panel.</p>
+      <label>Usuario o correo<input type="text" name="email" required autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="120" /></label>
+      <label>Contraseña<input type="password" name="password" required autocomplete="current-password" maxlength="128" /></label>
+      <button class="btn btn--negro btn--full" type="submit">Entrar</button>
+      <p class="msg msg--error" id="entrarMsg" role="alert"></p>
+    </form>
+  </section>
+
+  <section class="acceso" id="cCodigo" hidden>
+    <form class="acceso__caja" id="formCodigo">
+      <img src="../../assets/img/logo-nav.png" alt="Almacén La Campiña" width="254" height="64" />
+      <h1>Código del autenticador</h1>
+      <p class="ayuda">Escriba los 6 números que muestra la app del autenticador en su celular.</p>
+      <label>Código<input type="text" name="codigo" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code" /></label>
+      <button class="btn btn--negro btn--full" type="submit">Seguir</button>
+      <p class="msg msg--error" id="codigoMsg" role="alert"></p>
+    </form>
+  </section>
+
+  <section class="acceso" id="cPermiso" hidden>
+    <div class="acceso__caja">
+      <img src="../../assets/img/logo-nav.png" alt="Almacén La Campiña" width="254" height="64" />
+      <h1 id="permTitulo">¿Permitir?</h1>
+      <p id="permQuien"></p>
+      <ul class="ayuda" id="permLista">
+        <li>Buscar productos, precios y existencias.</li>
+        <li>Consultar las ventas del día y los saldos de crédito.</li>
+        <li>Preparar ventas de contado y emitir el tiquete o la factura electrónica <b>después de que usted apruebe el resumen</b> en el chat.</li>
+        <li>Con los mismos permisos que usted tiene en el panel. Se puede quitar cuando quiera desde el asistente.</li>
+      </ul>
+      <p class="ayuda" id="permDestino"></p>
+      <div class="form-linea__btns">
+        <button type="button" class="btn btn--linea" id="btnNo">No permitir</button>
+        <button type="button" class="btn btn--negro" id="btnSi">Permitir</button>
+      </div>
+      <p class="msg msg--error" id="permMsg" role="alert"></p>
+    </div>
+  </section>
+
+  <section class="acceso" id="cError" hidden>
+    <div class="acceso__caja"><img src="../../assets/img/logo-nav.png" alt="Almacén La Campiña" width="254" height="64" /><h1>No se pudo conectar</h1><p id="errorMsg"></p></div>
+  </section>
+
+  <script src="../../assets/vendor/supabase-2.119.2.js"></script>
+  <script src="../../assets/js/config.js"></script>
+  <script src="../../assets/js/consentimiento.js"></script>
+</body>
+</html>
