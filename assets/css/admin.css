@@ -859,3 +859,5 @@ dl.atajos kbd { font: 700 .85rem/1 ui-monospace, monospace; padding: .25em .5em;
 .ojito { position: absolute; right: .35rem; top: 50%; transform: translateY(-50%); width: 2.3rem; height: 2.3rem; display: grid; place-items: center;
   border: 0; background: transparent; color: #555; border-radius: 6px; cursor: pointer; padding: 0; }
 .ojito:hover, .ojito:focus-visible { background: #eee; color: #000; }
+.cant-corta { width: 5.5em; }
+.sel-corto { width: auto; display: inline-block; margin-left: .4rem; }

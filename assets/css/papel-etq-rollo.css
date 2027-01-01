@@ -1,0 +1,7 @@
+/* Impresora de etiquetas: una etiqueta de 50 × 25 mm por página */
+@page { size: 50mm 25mm; margin: 0; }
+.recibo { width: 50mm; max-width: none; margin: 0; font-size: 9px; }
+.lbl-hoja { display: block; }
+.lbl { width: 50mm; height: 25mm; padding: 1.2mm 1.8mm; break-after: page; }
+.lbl:last-child { break-after: auto; }
+.recibo .lbl-barras svg { height: 5.5mm; }

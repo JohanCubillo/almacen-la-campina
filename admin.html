@@ -219,6 +219,8 @@
           <h2>Pagos SINPE</h2>
           <div class="barra-herr__der">
             <label class="fecha-caja">Día <input type="date" id="cajaDia" /></label>
+            <button type="button" class="btn btn--sm btn--negro" id="btnBanco" title="Suba el estado de cuenta que baja del banco y el panel marca los pagos que coinciden">Comparar con el banco…</button>
+            <input type="file" id="bancoArchivo" accept=".xlsx,.xls,.csv,.txt" hidden />
             <button type="button" class="btn btn--sm btn--linea" id="btnCsvDia">Descargar día (CSV)</button>
             <button type="button" class="btn btn--sm btn--linea" id="btnCsvMes">Descargar mes (CSV)</button>
           </div>
@@ -237,6 +239,7 @@
           <div class="barra-herr__der">
             <input id="credBuscar" type="search" placeholder="Nombre, cédula o teléfono…" maxlength="60" aria-label="Buscar cliente" />
             <button type="button" class="btn btn--linea btn--sm v18" id="btnSaldosMoriah" hidden>Pasar saldos de Moriah</button>
+            <button type="button" class="btn btn--linea btn--sm" id="btnCobrosDia" title="Los que tienen saldo vencido o por vencer, con el mensaje de WhatsApp listo">Cobros del día <span class="badge" id="badgeCobros" hidden></span></button>
             <button type="button" class="btn btn--negro btn--sm" id="btnNuevoCliente">Nuevo cliente</button>
           </div>
         </div>
@@ -409,6 +412,7 @@
             <button type="button" class="btn btn--linea btn--sm v11" id="btnAjustePrecios">Ajuste de precios</button>
             <button type="button" class="btn btn--linea btn--sm" id="btnFotos">Fotos</button>
             <button type="button" class="btn btn--linea btn--sm v10" id="btnCabys">Poner CABYS</button>
+            <button type="button" class="btn btn--linea btn--sm" id="btnEtiquetas">Etiquetas</button>
             <button type="button" class="btn btn--linea btn--sm" id="btnExportar">Descargar en Excel</button>
             <button type="button" class="btn btn--negro btn--sm" id="btnNuevoProd">Nuevo producto</button>
           </div>
@@ -1433,6 +1437,55 @@
     </div>
   </dialog>
 
+  <!-- Etiquetas de precio con código de barras -->
+  <dialog id="dlgEtiquetas" class="dlg dlg--ancho" aria-labelledby="etqTitulo">
+    <div class="dlg__form">
+      <h2 id="etqTitulo">Etiquetas de precio</h2>
+      <p class="ayuda">Busque los productos (sirve el lector), ponga cuántas etiquetas de cada uno y toque <b>Imprimir</b>. El código de barras sale del <b>código</b> del producto: con el lector se agrega directo a la venta.</p>
+      <label>Agregar producto<input id="etqBuscar" type="search" placeholder="Nombre o código…" maxlength="60" autocomplete="off" /></label>
+      <ul class="filas" id="etqSugeridos"></ul>
+      <div class="items-wrap"><table class="items">
+        <thead><tr><th>Producto</th><th class="num">Precio</th><th>Código</th><th class="num">Cantidad</th><th></th></tr></thead>
+        <tbody id="etqFilas"></tbody></table></div>
+      <div class="tres">
+        <label>Papel<select id="etqPapel"><option value="etq-carta">Hoja carta (30 por hoja)</option><option value="etq-rollo">Impresora de etiquetas (50 × 25 mm)</option></select></label>
+        <label class="check"><input type="checkbox" id="etqPrecio" checked /> Con precio</label>
+        <label class="check"><input type="checkbox" id="etqNegocio" checked /> Con el nombre del negocio</label>
+      </div>
+      <p class="msg" id="etqMsg" role="status"></p>
+      <div class="dlg__btns">
+        <button type="button" class="btn btn--linea" id="btnEtqCerrar">Cerrar</button>
+        <button type="button" class="btn btn--negro" id="btnEtqImprimir" disabled>Imprimir</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Cobros del día por WhatsApp -->
+  <dialog id="dlgCobros" class="dlg dlg--ancho" aria-labelledby="cobrosTitulo">
+    <div class="dlg__form">
+      <h2 id="cobrosTitulo">Cobros del día</h2>
+      <p class="ayuda">Clientes con saldo vencido o que vence en los próximos días. <b>WhatsApp</b> abre el mensaje listo (con el SINPE) y queda anotado que se le avisó. Los avisados en los últimos días quedan abajo para no insistir de más.</p>
+      <label class="fecha-caja">Vence en los próximos <select id="cobrosDias" class="sel-corto"><option value="0">0 días (solo vencidos)</option><option value="3" selected>3 días</option><option value="7">7 días</option></select></label>
+      <ul class="filas" id="listaCobros"></ul>
+      <details class="v9" id="boxCobrosAvisados"><summary id="cobrosAvisadosTit">Ya avisados</summary><ul class="filas" id="listaCobrosAvisados"></ul></details>
+      <div class="dlg__btns"><button type="button" class="btn btn--linea" id="btnCobrosCerrar">Cerrar</button></div>
+    </div>
+  </dialog>
+
+  <!-- Comparar pagos con el estado de cuenta del banco -->
+  <dialog id="dlgBanco" class="dlg dlg--ancho" aria-labelledby="bancoTitulo">
+    <div class="dlg__form">
+      <h2 id="bancoTitulo">Comparar con el estado de cuenta</h2>
+      <p class="ayuda" id="bancoResumen"></p>
+      <div id="bancoCuerpo"></div>
+      <p class="msg" id="bancoMsg" role="status"></p>
+      <div class="dlg__btns">
+        <button type="button" class="btn btn--linea" id="btnBancoCerrar">Cerrar</button>
+        <button type="button" class="btn btn--negro" id="btnBancoMarcar" disabled>Marcar como vistos en el banco</button>
+      </div>
+    </div>
+  </dialog>
+
   <!-- Lo hecho sin internet que falta enviar -->
   <dialog id="dlgPendientes" class="dlg dlg--ancho" aria-labelledby="pendTitulo">
     <div class="dlg__form">
@@ -1917,6 +1970,9 @@
   <script src="assets/js/config.js"></script>
   <script src="assets/js/xlsx-mini.js"></script>
   <script src="assets/js/clasificar.js"></script>
+  <script src="assets/js/qr.js"></script>
+  <script src="assets/js/banco.js"></script>
+  <script src="assets/js/barras.js"></script>
   <script src="assets/js/admin.js"></script>
 </body>
 </html>

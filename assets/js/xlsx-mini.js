@@ -144,8 +144,9 @@
 
   function leerCsv(texto) {
     texto = texto.replace(/^﻿/, "");
-    const primera = texto.split(/\r?\n/)[0] || "";
-    const sep = [";", ",", "\t"].map((s) => [s, primera.split(s).length]).sort((a, b) => b[1] - a[1])[0][0];
+    // el separador que más se repite en las primeras líneas (los bancos ponen títulos arriba)
+    const primeras = texto.split(/\r?\n/).slice(0, 15).join("\n");
+    const sep = [";", ",", "\t"].map((s) => [s, primeras.split(s).length]).sort((a, b) => b[1] - a[1])[0][0];
     const filas = [];
     let fila = [], campo = "", comillas = false;
     for (let i = 0; i < texto.length; i++) {
@@ -165,11 +166,34 @@
     return filas.map((celdas, i) => ({ r: i + 1, celdas }));
   }
 
+  // texto en UTF-8; si trae caracteres rotos, como Windows-1252 (así bajan algunos bancos)
+  async function texto(file) {
+    const b = await file.arrayBuffer();
+    const t = new TextDecoder("utf-8").decode(b);
+    return t.includes("\uFFFD") ? new TextDecoder("windows-1252").decode(b) : t;
+  }
+  // muchos bancos bajan un ".xls" que en realidad es una tabla HTML o texto separado por tabulaciones
+  function leerHtml(t) {
+    const doc = new DOMParser().parseFromString(t, "text/html");
+    const filas = [];
+    doc.querySelectorAll("tr").forEach((tr) => {
+      if (filas.length > MAX_FILAS) throw muchas();
+      filas.push([...tr.querySelectorAll("th,td")].map((c) => c.textContent.replace(/\s+/g, " ").trim()));
+    });
+    return filas.map((celdas, i) => ({ r: i + 1, celdas }));
+  }
+  async function leerTextoTabla(file) {
+    const b = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+    if (b[0] === 0xd0 && b[1] === 0xcf && b[2] === 0x11 && b[3] === 0xe0) throw new Error("Ese es un Excel viejo (.xls). Ábralo y guárdelo como .xlsx.");
+    const t = await texto(file);
+    return /<table/i.test(t) ? leerHtml(t) : leerCsv(t);
+  }
   async function leer(file) {
     if (!file) throw new Error("Escoja un archivo.");
     if (file.size > 15 * 1024 * 1024) throw new Error("El archivo pesa más de 15 MB.");
-    if (/\.csv$/i.test(file.name) || file.type === "text/csv") return leerCsv(await file.text());
-    if (/\.xls$/i.test(file.name) && !(await esZip(file))) throw new Error("Ese es un Excel viejo (.xls). Ábralo y guárdelo como .xlsx.");
+    if (/\.csv$/i.test(file.name) || file.type === "text/csv") return leerCsv(await texto(file));
+    if (/\.(txt|html?)$/i.test(file.name)) return leerTextoTabla(file);
+    if (/\.xls$/i.test(file.name) && !(await esZip(file))) return leerTextoTabla(file);
     return leerXlsx(file);
   }
   async function leerHojas(file) {

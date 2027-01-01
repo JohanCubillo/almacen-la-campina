@@ -34,3 +34,18 @@
 .r-firma { margin-top: 9mm; border-top: 1px solid #000; padding-top: .5mm; text-align: center; font-size: .88em; break-inside: avoid; }
 .r-anulada { border: 2px solid #000; text-align: center; font-weight: 700; font-size: 1.3em; padding: 1mm; margin: 2mm 0; letter-spacing: .1em; }
 .imprimir[hidden] { display: none; }
+
+/* QR del proveedor del sistema, al final de la factura */
+.r-prov { display: flex; flex-direction: column; align-items: center; gap: .4mm; margin-top: 1mm; text-align: center; }
+.r-qr { width: 22mm; height: 22mm; display: block; }
+
+/* Etiquetas de precio con código de barras */
+.lbl { box-sizing: border-box; overflow: hidden; display: grid; grid-template-rows: auto 1fr auto; gap: .3mm; break-inside: avoid; }
+.lbl-nom { font-weight: 700; line-height: 1.15; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.lbl-fila { display: flex; align-items: flex-end; justify-content: space-between; gap: 1mm; min-height: 0; }
+.lbl-precio { font-family: "Barlow Condensed", "Arial Narrow", Arial, sans-serif; font-weight: 700; font-size: 2.1em; line-height: 1; white-space: nowrap; }
+.lbl-precio small { font-size: .45em; font-weight: 400; }
+.lbl-neg { font-size: .8em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lbl-barras { display: flex; flex-direction: column; align-items: center; }
+.lbl-barras svg { width: 100%; height: 7mm; display: block; }
+.lbl-barras span { font-size: .8em; letter-spacing: .08em; line-height: 1.1; }

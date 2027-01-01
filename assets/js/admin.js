@@ -3827,6 +3827,7 @@
     ajustarSaldos();
     const vencidos = clientes.filter((c) => Number(c.vencido) > 0).length;
     $("#badgeCred").hidden = !vencidos; $("#badgeCred").textContent = vencidos;
+    contarCobros();
     cargarInteres();
     return clientes;
   }
@@ -4162,6 +4163,69 @@
     ].filter((l) => l !== null).join("\n");
     const w = window.open(`https://wa.me/${tel.length === 8 ? "506" + tel : tel}?text=${encodeURIComponent(msg)}`, "_blank");
     if (w) w.opener = null;
+  });
+
+  // ---------- cobros del día: vencidos y por vencer, con el WhatsApp listo ----------
+  // Se anota en esta compu cuándo se le avisó a cada cliente, para no escribirle todos los días.
+  const AVISOS_KEY = "lc_cobros_avisos", ESPERA_AVISO = 3;
+  const leerAvisos = () => { try { return JSON.parse(localStorage.getItem(AVISOS_KEY) || "{}"); } catch { return {}; } };
+  const anotarAviso = (id) => { const a = leerAvisos(); a[id] = hoyCR(); try { localStorage.setItem(AVISOS_KEY, JSON.stringify(a)); } catch { /* sin almacenamiento */ } };
+  function clientesACobrar(hasta) {
+    const lim = new Date(Date.now() + hasta * 864e5).toLocaleDateString("en-CA", { timeZone: TZ });
+    return clientes.filter((c) => c.activo && Number(c.saldo) > 0 && U.soloDigitos(c.telefono).length >= 8
+      && (Number(c.vencido) > 0 || (c.vence_primero && String(c.vence_primero).slice(0, 10) <= lim)))
+      .sort((a, b) => Number(b.vencido) - Number(a.vencido) || String(a.vence_primero).localeCompare(String(b.vence_primero)));
+  }
+  function contarCobros() {
+    const av = leerAvisos(), hoy = hoyCR();
+    const n = clientesACobrar(3).filter((c) => !av[c.id] || diasEntre(av[c.id], hoy) >= ESPERA_AVISO).length;
+    $("#badgeCobros").hidden = !n; $("#badgeCobros").textContent = n || "";
+  }
+  function pintarCobros() {
+    const av = leerAvisos(), hoy = hoyCR(), lista = clientesACobrar(Number($("#cobrosDias").value));
+    const reciente = (c) => av[c.id] && diasEntre(av[c.id], hoy) < ESPERA_AVISO;
+    const fila = (c) => {
+      const venc = Number(c.vencido) > 0, d = av[c.id] ? diasEntre(av[c.id], hoy) : null;
+      return `<li class="fila fila--pago">
+        <div class="fila__monto"><b>${fmt(c.saldo)}</b><small>${venc ? `<span class="vence-tarde">${fmt(c.vencido)} vencido</span>` : `vence ${U.esc(fechaCorta(c.vence_primero))}`}</small></div>
+        <div class="fila__txt"><b>${U.esc(c.nombre)}</b><small>${U.esc(c.telefono || "")}${venc && c.vence_primero ? ` · vencida desde ${U.esc(fechaCorta(c.vence_primero))}` : ""}</small>
+          ${d != null ? `<span class="etiquetas"><span class="etq">${d === 0 ? "Avisado hoy" : d === 1 ? "Avisado ayer" : `Avisado hace ${d} días`}</span></span>` : ""}</div>
+        <div class="fila__acc"><button type="button" class="btn btn--sm btn--wa" data-cobro-wa="${c.id}">WhatsApp</button>
+          <button type="button" class="enlace" data-cobro-ver="${c.id}">Abrir</button></div></li>`;
+    };
+    const pend = lista.filter((c) => !reciente(c)), ya = lista.filter(reciente);
+    $("#listaCobros").innerHTML = pend.map(fila).join("") || `<li class="vacio-adm">${lista.length ? "Ya se les avisó a todos en los últimos días. 👍" : "Nadie con saldo vencido o por vencer. 👍"}</li>`;
+    $("#listaCobrosAvisados").innerHTML = ya.map(fila).join("");
+    $("#boxCobrosAvisados").hidden = !ya.length;
+    $("#cobrosAvisadosTit").textContent = `Ya avisados en los últimos ${ESPERA_AVISO} días (${ya.length})`;
+  }
+  $("#btnCobrosDia").addEventListener("click", async () => {
+    if (!(await autorizado("estado_cuenta", "Cobros del día"))) return;
+    await cargarClientes();
+    pintarCobros();
+    $("#dlgCobros").showModal();
+  });
+  $("#cobrosDias").addEventListener("change", pintarCobros);
+  $("#btnCobrosCerrar").addEventListener("click", () => { $("#dlgCobros").close(); contarCobros(); });
+  $("#dlgCobros").addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    const c = clientes.find((x) => String(x.id) === (b.dataset.cobroWa || b.dataset.cobroVer));
+    if (!c) return;
+    if (b.dataset.cobroVer) { $("#dlgCobros").close(); return abrirCliente(c.id); }
+    const tel = U.soloDigitos(c.telefono), num = U.soloDigitos(ajustesCache.sinpe_numero), venc = Number(c.vencido) > 0;
+    const msg = [
+      `¡Hola, ${c.nombre}! Le saludamos de ${C.NEGOCIO}.`,
+      venc ? `Le recordamos que tiene ${fmt(c.vencido)} vencidos de su crédito (saldo total ${fmt(c.saldo)}).`
+        : `Le recordamos que su crédito de ${fmt(c.saldo)} vence el ${fechaCorta(c.vence_primero)}.`,
+      INTERES_CLI.get(c.id) ? `Intereses por mora a hoy (${ajustesCache.interes_mora_pct}% mensual): ${fmt(INTERES_CLI.get(c.id))}.` : null,
+      num.length === 8 ? `Puede pagar por SINPE Móvil al ${num.slice(0, 4)}-${num.slice(4)}${ajustesCache.sinpe_titular ? ` a nombre de ${ajustesCache.sinpe_titular}` : ""} y enviarnos el comprobante por aquí.` : null,
+      "Si ya pagó, no haga caso a este mensaje. ¡Muchas gracias!"
+    ].filter(Boolean).join("\n");
+    const w = window.open(`https://wa.me/${tel.length === 8 ? "506" + tel : tel}?text=${encodeURIComponent(msg)}`, "_blank");
+    if (w) w.opener = null; else return toast("El navegador bloqueó la ventana de WhatsApp. Permita las ventanas emergentes.", true);
+    anotarAviso(c.id);
+    pintarCobros();
   });
 
   // ---------- saldos de crédito que vienen de Moriah (v18) ----------
@@ -8176,8 +8240,76 @@
   }));
   $("#dlgVenta").addEventListener("close", () => { if (!$("#tCaja").hidden) cargarCaja(); $("#recibo").replaceChildren(); });
 
+  // ---------- comparar con el estado de cuenta del banco ----------
+  // Se sube lo que baja el banco (Excel, CSV o el .xls de la página) y se marcan los pagos que coinciden.
+  let BANCO = null;
+  $("#btnBanco").addEventListener("click", () => {
+    if (!enLinea()) return toast("Necesita internet para comparar con el banco.", true);
+    if (soloAdminCobra()) return toast(`Los pagos los verifica ${quienCobra()}.`, true);
+    $("#bancoArchivo").value = "";
+    $("#bancoArchivo").click();
+  });
+  $("#bancoArchivo").addEventListener("change", async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      const { movs } = window.Banco.leerMovimientos(await XlsxMini.leer(file));
+      const { data, error } = await db.from("pagos").select("id,monto,metodo,referencia,telefono_origen,nombre_origen,fecha,pedidos(id,codigo,cliente_nombre)")
+        .eq("verificado", false).eq("anulado", false).neq("metodo", "efectivo").order("fecha").limit(2000);
+      if (error) throw error;
+      const desde = movs.reduce((a, m) => (m.fecha < a ? m.fecha : a), movs[0].fecha), hasta = movs.reduce((a, m) => (m.fecha > a ? m.fecha : a), movs[0].fecha);
+      BANCO = { ...window.Banco.emparejar(movs, data), movs, desde, hasta, archivo: file.name };
+      pintarBanco();
+      if (!$("#dlgBanco").open) $("#dlgBanco").showModal();
+    } catch (er) { toast(er.message || errTxt(er), true); }
+  });
+  function pintarBanco() {
+    const b = BANCO, fd = (f) => new Date(f + "T12:00:00-06:00").toLocaleDateString("es-CR", { day: "numeric", month: "short", timeZone: TZ });
+    const seguros = b.pares.filter((x) => x.nivel === "seguro").length;
+    $("#bancoResumen").innerHTML = `${U.esc(b.archivo)}: ${b.movs.length} créditos del ${fd(b.desde)} al ${fd(b.hasta)}. ` +
+      `<b>${b.pares.length}</b> de los pagos por verificar aparecen en el banco (${seguros} seguros por comprobante o teléfono). Revise los marcados y toque <b>Marcar</b>.`;
+    const venta = (g) => `<span class="codigo codigo--sm">${U.esc(g.pedidos?.codigo || "")}</span> ${U.esc(g.pedidos?.cliente_nombre || "")}`;
+    const banco = (m) => `${fd(m.fecha)} · ${U.esc([m.ref, m.detalle].filter(Boolean).join(" · ").slice(0, 90))}`;
+    const filas = b.pares.map((x, i) => `<tr>
+        <td><input type="checkbox" class="bancoSel" data-i="${i}" ${x.nivel === "seguro" ? "checked" : ""} aria-label="Marcar"></td>
+        <td class="num"><b>${fmt(x.pago.monto)}</b></td>
+        <td>${venta(x.pago)}<br><small>${fechaCR(x.pago.fecha)}${x.pago.referencia ? " · Comp. " + U.esc(x.pago.referencia) : ""}</small></td>
+        <td><small>${banco(x.mov)}</small></td>
+        <td>${x.nivel === "seguro" ? '<span class="etq etq--pagado">Seguro</span>' : '<span class="etq etq--por_verificar">Revise</span>'}</td></tr>`).join("");
+    const lista = (arr, f) => arr.map(f).join("");
+    $("#bancoCuerpo").innerHTML = (b.pares.length ? `<div class="items-wrap"><table class="items">
+        <thead><tr><th></th><th class="num">Monto</th><th>Venta</th><th>En el banco</th><th></th></tr></thead><tbody>${filas}</tbody></table></div>`
+        : `<p class="vacio-adm">Ninguno de los pagos por verificar aparece en este archivo.</p>`) +
+      (b.sinBanco.length ? `<details class="v9" open><summary><b>No aparecen en el banco (${b.sinBanco.length})</b>: no entregue esa mercadería hasta verlos</summary><ul class="filas">${lista(b.sinBanco, (g) =>
+        `<li class="fila"><div class="fila__monto"><b>${fmt(g.monto)}</b><small>${ETQ_METODO[g.metodo] || U.esc(g.metodo)}</small></div><div class="fila__txt"><span class="etiquetas">${venta(g)}</span><small>${fechaCR(g.fecha)}${g.referencia ? " · Comp. " + U.esc(g.referencia) : ""}${g.nombre_origen ? " · " + U.esc(g.nombre_origen) : ""}</small></div></li>`)}</ul></details>` : "") +
+      (b.sinSistema.length ? `<details class="v9"><summary>En el banco pero sin pago anotado en el panel (${b.sinSistema.length})</summary><p class="ayuda">Pueden ser SINPE que nadie anotó, depósitos de otra cosa o pagos ya verificados.</p><ul class="filas">${lista(b.sinSistema, (m) =>
+        `<li class="fila"><div class="fila__monto"><b>${fmt(m.monto)}</b></div><div class="fila__txt"><small>${banco(m)}</small></div></li>`)}</ul></details>` : "");
+    contarBanco();
+  }
+  const contarBanco = () => {
+    const n = $$("#bancoCuerpo .bancoSel:checked").length;
+    $("#btnBancoMarcar").disabled = !n;
+    $("#btnBancoMarcar").textContent = n ? `Marcar ${n} como vistos en el banco` : "Marcar como vistos en el banco";
+  };
+  $("#bancoCuerpo").addEventListener("change", contarBanco);
+  $("#btnBancoCerrar").addEventListener("click", () => $("#dlgBanco").close());
+  $("#btnBancoMarcar").addEventListener("click", async () => {
+    const sel = $$("#bancoCuerpo .bancoSel:checked").map((c) => BANCO.pares[Number(c.dataset.i)]);
+    if (!sel.length || !await preguntar(`¿Marcar ${sel.length} ${sel.length === 1 ? "pago" : "pagos"} por ${fmt(sel.reduce((a, x) => a + Number(x.pago.monto), 0))} como vistos en el banco?`)) return;
+    $("#btnBancoMarcar").disabled = true;
+    let ok = 0; const malos = [];
+    for (const x of sel) {
+      const { error } = await db.from("pagos").update({ verificado: true }).eq("id", x.pago.id).eq("verificado", false);
+      if (error) malos.push(`${x.pago.pedidos?.codigo || x.pago.id}: ${errTxt(error)}`); else ok++;
+    }
+    $("#dlgBanco").close();
+    toast(malos.length ? `Se marcaron ${ok}. No se pudieron: ${malos.join("; ")}` : `Listo: ${ok} ${ok === 1 ? "pago verificado" : "pagos verificados"}.`, !!malos.length);
+    cargarCaja();
+  });
+
   // ---------- imprimir recibo ----------
-  const PAPELES = { "80": "assets/css/papel-80.css", "58": "assets/css/papel-58.css", carta: "assets/css/papel-carta.css" };
+  const PAPELES = { "80": "assets/css/papel-80.css", "58": "assets/css/papel-58.css", carta: "assets/css/papel-carta.css",
+    "etq-carta": "assets/css/papel-etq-carta.css", "etq-rollo": "assets/css/papel-etq-rollo.css" };
   // las facturas y clientes usan palabras; el emisor usa los códigos de Hacienda
   const TIPO_ID = { fisica: "Cédula física", juridica: "Cédula jurídica", dimex: "DIMEX", nite: "NITE", "01": "Cédula física", "02": "Cédula jurídica", "03": "DIMEX", "04": "NITE" };
   (function () {
@@ -8286,7 +8418,19 @@
       <div class="r-lin"></div>
       ${pie ? `<div class="r-centro r-peq">${pie}</div>` : ""}
       <div class="r-centro"><b>¡Gracias por su compra!</b></div>
-      <div class="r-centro r-peq">Impreso ${fechaCR(new Date().toISOString(), { dateStyle: "short", timeStyle: "short" })}</div>`;
+      <div class="r-centro r-peq">Impreso ${fechaCR(new Date().toISOString(), { dateStyle: "short", timeStyle: "short" })}</div>
+      ${feDocs.length || valeFactura ? qrProveedor() : ""}`;
+  }
+
+  // al final de la factura: QR de quien da el sistema de facturación electrónica (config.js → PROVEEDOR)
+  function qrProveedor() {
+    const pv = C.PROVEEDOR;
+    if (!pv || !pv.ENLACE || !window.QR) return "";
+    let qr = "";
+    try { qr = window.QR.svg(pv.ENLACE, { clase: "r-qr", borde: 2 }); } catch { return ""; }
+    return `<div class="r-lin"></div><div class="r-prov">${qr}
+        <span class="r-peq">${U.esc(pv.TEXTO || "Facturación electrónica")}</span>
+        <b class="r-peq">${U.esc(pv.NOMBRE || "")}</b></div>`;
   }
 
   // espera a que cargue el estilo del papel y el logo antes de mandar a imprimir
@@ -8310,6 +8454,80 @@
     }
     window.print();
   }
+  // ---------- etiquetas de precio con código de barras ----------
+  const ETQ = new Map();                                   // producto_id → cantidad
+  try { const g = localStorage.getItem("lc_etq_papel"); if (g) $("#etqPapel").value = g; } catch { /* sin almacenamiento */ }
+  function pintarEtq() {
+    $("#etqFilas").innerHTML = [...ETQ].map(([id, n]) => {
+      const p = productos.find((x) => x.id === id);
+      if (!p) return "";
+      const pc = precioCatalogo(id), bien = p.codigo && window.Barras.valido(p.codigo);
+      return `<tr><td>${U.esc(p.nombre)}${p.unidad ? ` <small>(${U.esc(p.unidad)})</small>` : ""}</td>
+        <td class="num">${pc == null ? "Consultar" : fmt(pc)}</td>
+        <td>${p.codigo ? U.esc(p.codigo) : ""}${!bien ? ` <small class="vence-tarde">${p.codigo ? "no se puede poner en barras" : "sin código: sale sin barras"}</small>` : ""}</td>
+        <td class="num"><input type="number" min="1" max="300" step="1" value="${n}" data-etq-n="${id}" class="cant-corta" aria-label="Cantidad" /></td>
+        <td><button type="button" class="enlace" data-etq-quitar="${id}">Quitar</button></td></tr>`;
+    }).join("") || `<tr><td colspan="5" class="vacio-adm">Todavía no hay productos. Búsquelos arriba.</td></tr>`;
+    const total = [...ETQ.values()].reduce((a, b) => a + b, 0);
+    $("#btnEtqImprimir").disabled = !total;
+    $("#btnEtqImprimir").textContent = total ? `Imprimir ${total} ${total === 1 ? "etiqueta" : "etiquetas"}` : "Imprimir";
+    $("#etqMsg").textContent = $("#etqPapel").value === "etq-carta" && total ? `Son ${Math.ceil(total / 30)} ${Math.ceil(total / 30) === 1 ? "hoja" : "hojas"} carta.` : "";
+  }
+  function agregarEtq(p, n = 1) { ETQ.set(p.id, Math.min(300, (ETQ.get(p.id) || 0) + n)); $("#etqBuscar").value = ""; $("#etqSugeridos").innerHTML = ""; pintarEtq(); }
+  function abrirEtiquetas(ids) {
+    (ids || []).forEach((id) => { if (productos.some((p) => p.id === id)) ETQ.set(id, ETQ.get(id) || 1); });
+    pintarEtq();
+    if (!$("#dlgEtiquetas").open) $("#dlgEtiquetas").showModal();
+    $("#etqBuscar").focus();
+  }
+  $("#btnEtiquetas").addEventListener("click", () => abrirEtiquetas());
+  $("#etqBuscar").addEventListener("input", () => {
+    const q = norm($("#etqBuscar").value);
+    if (q.length < 2) { $("#etqSugeridos").innerHTML = ""; return; }
+    const ps = pedazos(q);
+    const lista = productos.map((p) => [p, puntajeBusca(textoProd(p), ps)]).filter(([, s]) => s > 0).sort((a, b) => b[1] - a[1]).slice(0, 8);
+    $("#etqSugeridos").innerHTML = lista.map(([p]) => `<li class="fila"><div class="fila__txt"><b>${U.esc(p.nombre)}</b><small>${U.esc(p.codigo || "sin código")} · ${precioCatalogo(p.id) == null ? "Consultar" : fmt(precioCatalogo(p.id))}</small></div>
+      <div class="fila__acc"><button type="button" class="btn btn--sm btn--linea" data-etq-agregar="${p.id}">Agregar</button></div></li>`).join("") || `<li class="vacio-adm">No hay productos con ese nombre o código.</li>`;
+  });
+  // el lector escribe el código y da Enter: se agrega de una vez
+  $("#etqBuscar").addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    const t = $("#etqBuscar").value.trim(), p = productos.find((x) => x.codigo && String(x.codigo).trim().toLowerCase() === t.toLowerCase());
+    if (p) agregarEtq(p); else $("#etqSugeridos [data-etq-agregar]")?.click();
+  });
+  $("#dlgEtiquetas").addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    if (b.dataset.etqAgregar) { const p = productos.find((x) => String(x.id) === b.dataset.etqAgregar); if (p) agregarEtq(p); }
+    if (b.dataset.etqQuitar) { ETQ.delete(Number(b.dataset.etqQuitar)); pintarEtq(); }
+  });
+  $("#etqFilas").addEventListener("change", (e) => {
+    const i = e.target.closest("[data-etq-n]");
+    if (!i) return;
+    ETQ.set(Number(i.dataset.etqN), Math.max(1, Math.min(300, Math.round(Number(i.value) || 1))));
+    pintarEtq();
+  });
+  $("#etqPapel").addEventListener("change", () => { try { localStorage.setItem("lc_etq_papel", $("#etqPapel").value); } catch { /* */ } pintarEtq(); });
+  $("#btnEtqCerrar").addEventListener("click", () => $("#dlgEtiquetas").close());
+  function etiquetaHTML(p, conPrecio, conNeg) {
+    const pc = precioCatalogo(p.id), barras = p.codigo ? window.Barras.svg(p.codigo) : null;
+    return `<div class="lbl"><div class="lbl-nom">${U.esc(p.nombre)}</div>
+      <div class="lbl-fila">${conPrecio ? `<span class="lbl-precio">${pc == null ? "Consultar" : fmt(pc)}${p.unidad && pc != null ? ` <small>${U.esc(p.unidad)}</small>` : ""}</span>` : "<span></span>"}
+        ${conNeg ? `<span class="lbl-neg">${U.esc(C.NEGOCIO)}</span>` : ""}</div>
+      ${barras ? `<div class="lbl-barras">${barras}<span>${U.esc(p.codigo)}</span></div>` : "<div></div>"}</div>`;
+  }
+  $("#btnEtqImprimir").addEventListener("click", async () => {
+    const todas = [];
+    for (const [id, n] of ETQ) { const p = productos.find((x) => x.id === id); if (p) for (let i = 0; i < n; i++) todas.push(etiquetaHTML(p, $("#etqPrecio").checked, $("#etqNegocio").checked)); }
+    if (!todas.length) return;
+    const papel = $("#etqPapel").value, porHoja = papel === "etq-carta" ? 30 : todas.length, hojas = [];
+    for (let i = 0; i < todas.length; i += porHoja) hojas.push(`<div class="lbl-hoja">${todas.slice(i, i + porHoja).join("")}</div>`);
+    $("#dlgEtiquetas").close();
+    await imprimirHTML(hojas.join(""), papel);
+    setTimeout(() => $("#recibo").replaceChildren(), 500);
+  });
+
   // saldo al día del cliente de crédito, para ponerlo en el recibo (si no hay internet, sale sin él)
   async function cuentaParaRecibo() {
     const p = V.pedido;
