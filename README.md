@@ -222,6 +222,15 @@ La Campiña\
 | Apartados | **Ventas → Apartado**: se guarda la mercadería, el cliente abona y se entrega al terminar de pagar (filtro **Apartados**) |
 | Facturas Emitidas | **Comprobantes**: tiquetes, facturas y notas de crédito por fechas, total facturado e IVA, filtro *Con problemas*, enviar de nuevo/consultar, XML y **Descargar en Excel** |
 
+## Comparar con el estado de cuenta del banco
+
+En vez de verificar los SINPE uno por uno con la app del banco:
+
+- **Caja → Comparar con el banco…** y escoger el archivo que baja la página del banco (Excel `.xlsx`, `.csv`, o el `.xls` que bajan BN y BCR). El panel encuentra solo las columnas de fecha, créditos, documento y detalle.
+- Junta cada pago **por verificar** con su crédito en el banco. **Seguro** (ya marcado): mismo monto y el número de comprobante o el teléfono del pago aparece en el banco. **Revise** (sin marcar): mismo monto, fecha cercana (3 días) y no hay otro igual con qué confundirlo.
+- **Marcar** los deja verificados, igual que *Ya lo vi en el banco*. Abajo salen los pagos que **no aparecen en el banco** (no entregar esa mercadería) y los créditos del banco **sin pago anotado** en el panel.
+- Con *Solo el administrador cobra*, lo hace quien cobra. Necesita internet.
+
 ## Cierre de caja
 
 En la pestaña **Caja**, arriba:
@@ -285,6 +294,14 @@ Necesita `supabase/v18_cheque_saldos_apartados.sql` (después de v17).
   - Sin v21, el conteo se corrige en **Productos → Editar → Existencia** (queda como "Editado en Productos").
 
 **Mientras se usen Moriah y el panel a la vez:** Moriah no sabe lo que vende el panel, ni el panel lo que vende Moriah. Mientras Moriah sea el principal, importe su Excel con **Actualizar existencias desde el archivo** marcado. El día que el panel pase a ser el principal, haga un conteo, importe una última vez y desde entonces importe con esa casilla **sin marcar**, para no pisar lo que lleva el panel.
+
+## Cobros del día
+
+**Crédito → Cobros del día** (el número dice cuántos faltan): clientes con saldo **vencido** o que **vence en los próximos 3 días** (se puede cambiar a 0 o 7). **WhatsApp** abre el mensaje listo con el saldo, lo vencido, los intereses (si están encendidos) y el SINPE. Queda anotado en esa compu que se le avisó y pasa a *Ya avisados* por 3 días, para no escribirle todos los días. Pide la misma autorización que el estado de cuenta.
+
+## Etiquetas de precio
+
+**Productos → Etiquetas:** buscar los productos (sirve el lector), poner cuántas de cada uno y **Imprimir**. Cada etiqueta lleva el nombre, el precio (con la oferta si está vigente) y el **código de barras** del código del producto, así el lector lo agrega directo a la venta. Papel: **hoja carta** de 30 etiquetas (3 × 10, tipo Avery 5160) o **impresora de etiquetas** de 50 × 25 mm. Los productos sin código salen sin barras.
 
 ## CABYS de los productos
 

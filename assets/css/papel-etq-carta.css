@@ -1,0 +1,6 @@
+/* Etiquetas en hoja carta: 30 por hoja (3 × 10, 66,7 × 25,4 mm, como Avery 5160) */
+@page { size: letter; margin: 12.7mm 4.8mm 0 4.8mm; }
+.recibo { width: auto; max-width: none; margin: 0; font-size: 10px; }
+.lbl-hoja { display: grid; grid-template-columns: repeat(3, 66.7mm); grid-auto-rows: 25.4mm; column-gap: 3.2mm; break-after: page; }
+.lbl-hoja:last-child { break-after: auto; }
+.lbl { width: 66.7mm; height: 25.4mm; padding: 1.5mm 2.5mm; }
