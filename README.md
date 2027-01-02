@@ -222,6 +222,10 @@ La Campiña\
 | Apartados | **Ventas → Apartado**: se guarda la mercadería, el cliente abona y se entrega al terminar de pagar (filtro **Apartados**) |
 | Facturas Emitidas | **Comprobantes**: tiquetes, facturas y notas de crédito por fechas, total facturado e IVA, filtro *Con problemas*, enviar de nuevo/consultar, XML y **Descargar en Excel** |
 
+## Facturar desde Claude
+
+Conector para que Claude (gratis) o ChatGPT busquen productos, consulten ventas y saldos, y preparen y emitan tiquetes o facturas de contado **después de que el usuario apruebe el resumen**. Cómo encenderlo y conectarlo: **ASISTENTE.md**.
+
 ## Cierre de caja
 
 En la pestaña **Caja**, arriba:
